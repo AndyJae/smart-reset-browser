@@ -2,6 +2,15 @@ smart-reset v1.2.0 — 2026-09-15
 
 ## Changes
 
+### Preset management
+- Delete Presets now also works on the Panasonic HE-series and HR140 (HE40,
+  HE42, HE50, HE60, HE120, HE130, HR140 and aliases) — clears the preset
+  memory for a single preset, a range, or all 100 presets at once; preset
+  name/thumbnail deletion stays UE-series only, per Panasonic's interface
+  spec
+- AW-UE150A now also recognizes AW-UE155 and AW-UN145 as the same camera
+  (identical command set per Panasonic's spec)
+
 ### Video Monitor
 - The Video Monitor now shows the camera's own built-in live view by default on
   Panasonic cameras — first image in well under a second, no NDI setup needed.
