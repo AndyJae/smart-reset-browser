@@ -28,9 +28,7 @@ SUPPORTS_PRESET_DELETE = True
 # ---------------------------------------------------------------------------
 
 RESET_COMMANDS = [
-    # White balance ATW targets
-    ("ATW TARGET R",                     "OSJ", "0D", "80"),
-    ("ATW TARGET B",                     "OSJ", "0E", "80"),
+    # White balance ATW range
     ("ATW SPEED",                        "OSI", "25", "0"),
     ("ATW WIDTH",                        "OSI", "26", "0"),    # ATW range width
     # Gamma
@@ -40,12 +38,10 @@ RESET_COMMANDS = [
     ("BLACK GAMMA RANGE",                "OSJ", "1B", "1"),
     # Matrix
     ("MATRIX TYPE",                      "OSE", "31", "0"),
-    ("ADAPTIVE MATRIX",                  "OSJ", "4F", "0"),
     # DRS
     ("DRS",                              "OSE", "33", "0"),
     # Chroma
     ("CHROMA LEVEL",                     "OSD", "B0", "80"),
-    ("CHROMA PHASE",                     "OSJ", "0B", "80"),
     # Knee
     ("KNEE MODE",                        "OSA", "2D", "1"),
     ("KNEE POINT",                       "OSA", "20", "80"),
@@ -58,13 +54,9 @@ RESET_COMMANDS = [
     # Detail
     ("DNR",                              "OSD", "3A", "00"),
     ("MASTER DETAIL",                    "OSA", "30", "80"),
-    ("DETAIL CORING",                    "OSJ", "12", "0F"),
     ("V DETAIL LEVEL",                   "OSD", "A1", "80"),
     ("DETAIL FREQUENCY",                 "OSD", "A2", "80"),
-    ("LEVEL DEPEND",                     "OSJ", "13", "80"),
     ("KNEE APERTURE LEVEL",              "OSG", "3F", "02"),
-    ("DETAIL GAIN (+)",                  "OSA", "38", "80"),
-    ("DETAIL GAIN (-)",                  "OSA", "39", "80"),
     # 6-element linear matrix (applied when MATRIX TYPE=USER)
     ("MATRIX(R-G)",                      "OSD", "A4", "80"),
     ("MATRIX(R-B)",                      "OSD", "A5", "80"),
@@ -99,14 +91,9 @@ RESET_COMMANDS = [
     ("COLOR CORRECTION YE PHASE",        "OSD", "8B", "80"),
     ("COLOR CORRECTION YE_G PHASE",      "OSD", "8D", "80"),
     # Pedestal / picture level
-    ("MASTER PEDESTAL",                  "OSJ", "0F", "800"),
-    ("PEDESTAL OFFSET",                  "OSJ", "11", "0"),
     ("PICTURE LEVEL",                    "OSD", "48", "32"),
-    ("AWB GAIN OFFSET",                  "OSJ", "0C", "0"),
-    # Skin tone detail
-    ("SKIN TONE DETAIL",                 "OSA", "40", "1"),
-    ("SKIN DETAIL EFFECT",               "OSD", "A3", "90"),
-    ("SKIN TONE DETAIL",                 "OSA", "40", "0"),
+    # Skin detail effect (no separate on/off switch on this camera)
+    ("SKIN DETAIL EFFECT",               "OSD", "A3", "80"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -205,8 +192,6 @@ POST_RESET_STATUS_QUERIES = [
 # Command key sets
 # ---------------------------------------------------------------------------
 
-_ATW_KEYS = {("OSJ", "0D"), ("OSJ", "0E")}
-
 _MATRIX_KEYS = {
     ("OSD", "A4"), ("OSD", "A5"), ("OSD", "A6"),
     ("OSD", "A7"), ("OSD", "A8"), ("OSD", "A9"),
@@ -239,7 +224,6 @@ def _prepare_reset_environment(context) -> dict:
 def _run_reset_sequence(context, _prep: dict) -> None:
     entries = _build_entries(RESET_COMMANDS)
 
-    atw           = _filter_entries(entries, _ATW_KEYS)
     matrix        = _filter_entries(entries, _MATRIX_KEYS)
     color_correct = _filter_entries(entries, _COLOR_CORRECT_KEYS)
 
@@ -249,11 +233,6 @@ def _run_reset_sequence(context, _prep: dict) -> None:
         for g in groups:
             for e in g:
                 handled.add(e["index"])
-
-    if atw:
-        _ensure_dropdown_value(context, "WHITE BALANCE MODE", "QAW", "OAW", "0")  # ATW
-        _apply_reset_commands(context, atw)
-        _mark(atw)
 
     if matrix or color_correct:
         matrix_user_ok = _ensure_dropdown_value(

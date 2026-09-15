@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>smart-reset</title>
-  <link rel="stylesheet" href="/static/style.css?v=14">
+  <link rel="stylesheet" href="/static/style.css?v=17">
   <script src="https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js"></script>
 </head>
 <body>
@@ -71,6 +71,9 @@
   </div>
 </div>
 
+<!-- TOAST -->
+<div id="toast" class="toast"></div>
+
 <!-- ERROR MODAL -->
 <div id="error-modal" class="modal-overlay" onclick="closeErrorModal(event)">
   <div class="modal-box modal-box-sm">
@@ -93,6 +96,36 @@
   </div>
 </div>
 
+<!-- REBOOT CREDENTIALS MODAL -->
+<div id="reboot-credentials-modal" class="modal-overlay" onclick="closeRebootModal(event)">
+  <div class="modal-box modal-box-sm">
+    <h2>Reboot Camera</h2>
+    <div class="modal-scroll">
+      <p>Reboots the camera via its Admin CGI command. It will be briefly unreachable.
+      Requires the camera's admin username/password — never stored, used only for this request.</p>
+      <div class="form-row">
+        <label class="form-label">Admin user</label>
+        <input class="input" type="text" id="modal-reboot-username" name="reboot_username">
+      </div>
+      <div class="form-row">
+        <label class="form-label">Password</label>
+        <input class="input" type="password" id="modal-reboot-password" name="reboot_password">
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeRebootModal()">Cancel</button>
+      <button class="btn btn-primary"
+              hx-post="/api/camera/reboot"
+              hx-target="#camera-panel"
+              hx-swap="outerHTML"
+              hx-include="#netcfg-current-ip,#netcfg-port,#modal-reboot-username,#modal-reboot-password"
+              onclick="closeRebootModal()">
+        Reboot
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- HELP MODAL -->
 <div id="help-modal" class="modal-overlay" onclick="closeHelp(event)">
   <div class="modal-box">
@@ -104,8 +137,8 @@
 
       <p><strong>Scan Network</strong> — finds cameras in your network. Detected cameras are listed in the scan dropdown.</p>
 
-      <p><strong>Connect</strong> — establishes a connection. If the IP field is empty and scan results are available,
-      Connect automatically uses the first discovered camera. You can still enter IP/port manually at any time.</p>
+      <p><strong>Connect</strong> — establishes a connection. Pick a camera from the Discovered dropdown after
+      a scan, or enter IP/port manually at any time.</p>
 
       <p><strong>OSD</strong> — available for supported camera models next to Scan Network. Toggles the camera's
       on-screen menu display on or off directly from the browser.</p>
@@ -117,6 +150,21 @@
       When checked, it deletes the preset memory, name, and thumbnail for the chosen range (or all 100 presets
       if <strong>All</strong> is checked) as part of the same reset run. This cannot be undone.</p>
 
+      <h3>Configure IP</h3>
+      <p>After picking a camera from the Discovered dropdown (or connecting manually to a
+      Panasonic camera), a Configure IP section appears showing its current and new
+      IP/Netmask/Gateway. This only works for Panasonic cameras, and only within about
+      <strong>20 minutes</strong> of the camera's last boot (its Easy-IP-Setup window). Moving a
+      camera to a different subnet requires setting Netmask/Gateway to match the new address.</p>
+
+      <p><strong>Reboot Camera</strong> — asks for the camera's admin username/password (used only
+      for this one request, never stored), then reboots it over its Admin CGI interface.
+      The camera is briefly unreachable afterward.</p>
+
+      <p><strong>Camera name</strong> — for supported models, set the camera's name directly from
+      the app. <strong>Reset Camera</strong> also resets the name back to the camera's model name
+      (e.g. "AW-UE160"), matching what a real factory reset does.</p>
+
       <p>Operation details are shown in the log panel (and optional file log).</p>
 
       <p>After reset, run <strong>ABB / AWW</strong> as needed and activate the options you want to use.</p>
@@ -124,20 +172,17 @@
       <p>To open the camera WebGUI directly, use the <strong>Open Camera</strong> button in the sidebar.
       Some values may require a WebGUI refresh before they are visible there.</p>
 
-      <h3>NDI Monitor</h3>
-      <p>The NDI Monitor displays a live video feed, waveform, and vectorscope directly in the browser.
-      NDI output must be enabled on the camera.</p>
+      <h3>Video Monitor</h3>
+      <p>The Video Monitor displays a live video feed, waveform, and vectorscope directly in the browser,
+      starting automatically once a camera is connected.</p>
 
-      <p><strong>Link with camera</strong> — when checked, the NDI feed starts automatically
-      when the camera connects and stops when it disconnects. The tool refreshes the source list
-      and selects the matching feed by camera IP. The dropdown remains usable at all times.</p>
+      <p><strong>Built-in camera view</strong> — the default source for Panasonic PTZ cameras, showing
+      the same live feed the camera's own web UI shows. The image appears almost instantly, no setup needed.</p>
 
-      <p><strong>Refresh</strong> — scans the network for NDI sources. The list is <em>not</em> updated
-      automatically — press Refresh whenever a new camera or NDI source becomes available.</p>
-
-      <p><strong>Start</strong> — opens the NDI connection. After clicking Start, the image takes
-      <strong>3–4 seconds</strong> to appear. This is normal: NDI needs a short negotiation phase
-      before the first frame is delivered.</p>
+      <p><strong>Enable NDI</strong> — switches to an NDI feed instead (requires NDI output enabled on
+      the camera). Starts/stops automatically with the camera connection, or use <strong>Refresh</strong>
+      then <strong>Start</strong> manually. The first NDI frame takes <strong>3–4 seconds</strong> to
+      appear — normal NDI negotiation. Uncheck to switch back to the built-in camera view.</p>
 
       <p>Click any image to open it fullscreen. The waveform mode (RGB Parade, RGB Overlay, Luma)
       can be changed at any time without reconnecting.</p>
@@ -199,6 +244,18 @@ function closeLoggingInfo(e) {
   }
 }
 
+// ---------- Toast ----------
+let _toastTimer = null;
+function showToast(msg, warn) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle('toast-warn', !!warn);
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
+}
+
 // ---------- Error modal ----------
 function showErrorModal(msg) {
   document.getElementById('error-modal-message').textContent = msg;
@@ -220,15 +277,43 @@ function closePresetDeleteAllInfo(e) {
   }
 }
 
+// ---------- Reboot credentials modal ----------
+function showRebootModal() {
+  document.getElementById('reboot-credentials-modal').classList.add('open');
+}
+function closeRebootModal(e) {
+  if (!e || e.target === document.getElementById('reboot-credentials-modal')) {
+    document.getElementById('reboot-credentials-modal').classList.remove('open');
+  }
+}
+
 // ---------- NDI Monitor ----------
 let _ndiWs = null;
 let _ndiRunning = false;
 let _ndiFullscreenType = 0; // 1=frame, 2=waveform
 let _ndiSyncEnabled = false;
 
+// Starts the currently-selected source kind (NDI or built-in) immediately if
+// a camera is already connected -- used both on page load (ws.onopen below,
+// since a refresh doesn't get a fresh camera_connected event) and when the
+// "Enable NDI" checkbox is switched while already connected.
+function _autoStartIfConnected() {
+  fetch('/api/camera/state').then(r => r.json()).then(data => {
+    if (data.connected) {
+      if (_ndiSyncEnabled) { ndiSyncConnect(data.ip); } else { h264AutoStart(data.ip); }
+    }
+  });
+}
+
 function ndiSyncToggle(enabled) {
   _ndiSyncEnabled = enabled;
   localStorage.setItem('ndiSyncCamera', enabled ? '1' : '0');
+  const controlsRow = document.getElementById('ndi-controls-row');
+  if (controlsRow) controlsRow.style.display = enabled ? 'flex' : 'none';
+  // Switching source kind while live -- stop the old kind, then immediately
+  // start the newly selected kind if a camera is already connected.
+  if (_ndiRunning) ndiStop();
+  _autoStartIfConnected();
 }
 
 async function ndiSyncConnect(ip) {
@@ -272,6 +357,26 @@ function ndiSyncDisconnect() {
   if (_ndiRunning) ndiStop();
 }
 
+// ---------- Built-in camera view (default source, NDI checkbox off) ----------
+
+function h264Start(ip) {
+  const baseUrl = 'http://' + ip;
+  const mode = _currentScopeMode();
+  ndiSetMode(mode);
+  _startMonitor('ws://' + location.host + '/ws/h264?url=' + encodeURIComponent(baseUrl) + '&mode=' + mode);
+}
+
+function h264AutoStart(ip) {
+  if (_ndiSyncEnabled) return;
+  if (_ndiRunning) { ndiStop(); }
+  h264Start(ip);
+}
+
+function h264AutoStop() {
+  if (_ndiSyncEnabled) return;
+  if (_ndiRunning) ndiStop();
+}
+
 function ndiFullscreenOpen(type) {
   const ids = {1: 'ndi-frame', 2: 'ndi-waveform', 3: 'ndi-vectorscope'};
   const srcImg = document.getElementById(ids[type]);
@@ -304,6 +409,17 @@ const _ndiScopeLabels = {
   overlay: 'Waveform — RGB Overlay',
   luma:    'Waveform — Luma (Y)',
 };
+
+// The waveform dropdown's displayed value can survive a page reload (browser
+// form-state restoration) even though nothing tells the server about it --
+// ndiStart()/h264Start() never sent a mode= param, so the server always
+// started at its own "parade" default regardless of what the dropdown showed,
+// leaving the two out of sync. Read the dropdown explicitly at connect time
+// instead of relying on the server's default.
+function _currentScopeMode() {
+  const val = document.getElementById('ndi-scope-mode')?.value;
+  return _ndiScopeLabels[val] ? val : 'parade';
+}
 
 function ndiSetMode(mode) {
   const label = document.getElementById('ndi-scope-label');
@@ -352,7 +468,16 @@ function ndiToggle() {
 function ndiStart() {
   const source = document.getElementById('ndi-source-select')?.value;
   if (!source) return;
+  const mode = _currentScopeMode();
+  ndiSetMode(mode);
+  _startMonitor('ws://' + location.host + '/ws/ndi?source=' + encodeURIComponent(source) + '&mode=' + mode);
+}
 
+// Shared by ndiStart()/h264Start() -- everything past building the
+// WebSocket URL is identical regardless of source (NDI vs. built-in camera
+// view): same video/waveform/vectorscope display, fullscreen and mode-switch
+// logic.
+function _startMonitor(wsUrl) {
   const wrap = document.getElementById('ndi-monitor-wrap');
   const btn  = document.getElementById('ndi-toggle-btn');
   const status = document.getElementById('ndi-status');
@@ -366,8 +491,7 @@ function ndiStart() {
   const framePh = document.getElementById('ndi-frame-placeholder');
   if (framePh) framePh.style.display = 'flex';
 
-  const url = 'ws://' + location.host + '/ws/ndi?source=' + encodeURIComponent(source);
-  _ndiWs = new WebSocket(url);
+  _ndiWs = new WebSocket(wsUrl);
   _ndiWs.binaryType = 'arraybuffer';
 
   _ndiWs.onopen = () => { if (status) status.textContent = 'live'; };
@@ -539,12 +663,15 @@ async function matchingCharacterise() {
   }
 }
 
-// Restore NDI sync checkbox state from localStorage
+// Restore NDI-enabled checkbox state from localStorage (default: off, i.e.
+// built-in camera view is the default source -- see h264AutoStart/h264AutoStop).
 (function() {
   if (localStorage.getItem('ndiSyncCamera') === '1') {
     _ndiSyncEnabled = true;
     const cb = document.getElementById('ndi-sync-camera');
     if (cb) cb.checked = true;
+    const controlsRow = document.getElementById('ndi-controls-row');
+    if (controlsRow) controlsRow.style.display = 'flex';
   }
 })();
 
@@ -555,25 +682,37 @@ async function matchingCharacterise() {
 
   function connect() {
     const ws = new WebSocket('ws://' + location.host + '/ws/logs');
-    ws.onopen = () => { };
+    ws.onopen = () => {
+      // A page refresh opens a fresh /ws/logs connection but the camera
+      // doesn't reconnect, so no camera_connected event fires here to (re)
+      // start the video monitor. Check current state directly instead.
+      _autoStartIfConnected();
+    };
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.type === 'log') {
         logBox.insertAdjacentText('beforeend', msg.text + '\n');
         logBox.scrollTop = logBox.scrollHeight;
       }
-      if (msg.type === 'reset_done' || msg.type === 'balance_done' || msg.type === 'preset_delete_done' || msg.type === 'feature_sync_done') {
+      if (msg.type === 'reset_done' || msg.type === 'balance_done' || msg.type === 'preset_delete_done' || msg.type === 'feature_sync_done' || msg.type === 'network_discovery_done') {
         htmx.trigger('#camera-panel', 'refreshPanel');
       }
       if (msg.type === 'camera_connected') {
-        ndiSyncConnect(msg.ip);
+        if (_ndiSyncEnabled) { ndiSyncConnect(msg.ip); } else { h264AutoStart(msg.ip); }
         const btn = document.getElementById('open-camera-btn');
         if (btn) btn.outerHTML = `<a id="open-camera-btn" class="sidebar-link" href="http://${msg.ip}" target="_blank" title="Open camera web UI">Open Camera</a>`;
       }
       if (msg.type === 'camera_disconnected') {
-        ndiSyncDisconnect();
+        if (_ndiSyncEnabled) { ndiSyncDisconnect(); } else { h264AutoStop(); }
         const btn = document.getElementById('open-camera-btn');
         if (btn) btn.outerHTML = '<span id="open-camera-btn" class="sidebar-link disabled">Open Camera</span>';
+      }
+      if (msg.type === 'new_ip_confirmed') {
+        showToast(`IP successfully changed to ${msg.ip}`);
+        htmx.trigger('#camera-panel', 'refreshPanel');
+      }
+      if (msg.type === 'new_ip_unconfirmed') {
+        showToast(`New IP (${msg.ip}) not reachable yet — check manually`, true);
       }
     };
     ws.onclose = () => { setTimeout(connect, 2000); };

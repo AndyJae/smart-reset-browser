@@ -20,16 +20,6 @@
 
     <!-- Connection row -->
     <div class="form-row">
-      <label class="form-label">IP</label>
-      <input id="cam-ip" class="input" type="text" name="ip"
-             value="{{ session.ip or '' }}" placeholder="192.168.0.10"
-             {% if session.connected %}disabled{% endif %}>
-
-      <label class="form-label">Port</label>
-      <input id="cam-port" class="input input-short" type="text" name="port"
-             value="{{ session.port or '80' }}" placeholder="80"
-             {% if session.connected %}disabled{% endif %}>
-
       <button class="btn"
               hx-post="/api/camera/scan"
               hx-target="#camera-panel"
@@ -39,6 +29,16 @@
         {% if session.scan_in_progress %}Scanning…{% else %}Scan Network{% endif %}
       </button>
       <span id="scan-indicator" class="htmx-indicator spinner"></span>
+
+      <label class="form-label">IP</label>
+      <input id="cam-ip" class="input" type="text" name="ip"
+             value="{{ session.ip or '' }}" placeholder="192.168.0.10"
+             {% if session.connected %}disabled{% endif %}>
+
+      <label class="form-label">Port</label>
+      <input id="cam-port" class="input input-short" type="text" name="port"
+             value="{{ session.port or '80' }}" placeholder="80"
+             {% if session.connected %}disabled{% endif %}>
 
       {% if supports_osd_toggle %}
       {% set osd_on = session.feature_states.get('osd', False) %}
@@ -67,13 +67,96 @@
     {% if session.discovered_cameras %}
     <div class="form-row">
       <label class="form-label">Discovered</label>
-      <select id="discovered-select" class="input select-wide"
-              onchange="applyDiscovered(this.value)">
+      <select id="discovered-select" name="idx" class="input select-wide"
+              hx-post="/api/camera/discovered/select"
+              hx-trigger="change"
+              hx-target="#camera-panel"
+              hx-swap="outerHTML">
         <option value="">— select —</option>
         {% for cam in session.discovered_cameras %}
-        <option value="{{ cam.ip }}|{{ cam.port }}">{{ cam.label }}</option>
+        <option value="{{ loop.index0 }}" {% if session.selected_discovery_index == loop.index0 %}selected{% endif %}>{{ cam.label }}</option>
         {% endfor %}
       </select>
+    </div>
+
+    <!-- Configure IP (Easy-IP-Setup) — independent of connect state, since
+         this targets a discovered-but-not-necessarily-connected camera.
+         Driven by session.selected_discovery (set via the dropdown's POST
+         above), so the selection survives any full-panel re-render, e.g.
+         Connect -- only shown once a camera is picked from the dropdown,
+         and only for Panasonic (Set IP / Reboot Camera don't work for
+         BirdDog/P2). -->
+    {% set panasonic_selected = session.selected_discovery and session.selected_discovery.protocol == 'panasonic' %}
+    <div id="network-config-hint" class="form-row" {% if not panasonic_selected %}hidden{% endif %}>
+      <span class="form-label">Configure IP</span>
+      <small>Only works within ~20 minutes of the camera's last boot (Easy-IP-Setup window).
+      Moving a camera to a different subnet requires a matching Netmask/Gateway for the new address.</small>
+    </div>
+    <!-- Current values (read-only, for reference) -->
+    <div id="network-config-current" class="form-row" {% if not panasonic_selected %}hidden{% endif %}>
+      <input type="hidden" id="netcfg-mac" name="mac" value="{{ session.selected_discovery.mac if session.selected_discovery else '' }}">
+      <label class="form-label">Old IP:</label>
+      <input class="input" type="text" id="netcfg-current-ip" name="current_ip" readonly
+             value="{{ session.selected_discovery.ip if session.selected_discovery else '' }}">
+      <label class="form-label">Netmask:</label>
+      <input class="input" type="text" id="netcfg-old-netmask" readonly
+             value="{{ session.selected_discovery.netmask if session.selected_discovery else '' }}">
+      <label class="form-label">Gateway:</label>
+      <input class="input" type="text" id="netcfg-old-gateway" readonly
+             value="{{ session.selected_discovery.gateway if session.selected_discovery else '' }}">
+    </div>
+    <!-- New values -- Netmask/Gateway are pre-filled from the last scan but
+         editable, since they matter when moving a camera to a different
+         subnet (e.g. after a factory reset), same as Panasonic's own Easy
+         IP Setup tool requires. Port is deliberately NOT editable here --
+         changing it left a real camera unreachable during testing (the
+         camera's web server presumably needs more than just the TLV
+         commit to actually switch ports reliably) -- kept as a hidden
+         field carrying over the discovered port unchanged, like DNS. -->
+    <div id="network-config-form" class="form-row" {% if not panasonic_selected %}hidden{% endif %}>
+      <label class="form-label">New IP:</label>
+      <input class="input" type="text" id="netcfg-ip" name="ip" placeholder="New IP"
+             value="{{ session.selected_discovery.ip if session.selected_discovery else '' }}">
+      <label class="form-label">Netmask:</label>
+      <input class="input" type="text" id="netcfg-netmask" name="netmask" placeholder="255.255.255.0"
+             value="{{ session.selected_discovery.netmask if session.selected_discovery else '' }}">
+      <label class="form-label">Gateway:</label>
+      <input class="input" type="text" id="netcfg-gateway" name="gateway" placeholder="New Gateway"
+             value="{{ session.selected_discovery.gateway if session.selected_discovery else '' }}">
+      <input type="hidden" id="netcfg-port" name="port" value="{{ session.selected_discovery.port if session.selected_discovery else '80' }}">
+      <input type="hidden" id="netcfg-dns1" name="dns1" value="{{ session.selected_discovery.dns_primary if session.selected_discovery else '' }}">
+      <input type="hidden" id="netcfg-dns2" name="dns2" value="{{ session.selected_discovery.dns_secondary if session.selected_discovery else '' }}">
+    </div>
+    <div id="network-config-actions" class="form-row" {% if not panasonic_selected %}hidden{% endif %}>
+      <button class="btn"
+              hx-post="/api/camera/network/set"
+              hx-target="#camera-panel"
+              hx-swap="outerHTML"
+              hx-include="#netcfg-mac,#netcfg-current-ip,#netcfg-ip,#netcfg-netmask,#netcfg-gateway,#netcfg-dns1,#netcfg-dns2,#netcfg-port"
+              hx-confirm="Set this new IP configuration on the camera?"
+              {% if session.network_config_in_progress %}disabled{% endif %}>
+        {% if session.network_config_in_progress %}Working…{% else %}Change IP{% endif %}
+      </button>
+      <!-- "Set DHCP" removed from the UI for now (2026-08-03): the binary
+           TLV commit protocol has no DHCP-enable field at all, so it gets
+           accepted but never actually switches the camera's mode. The
+           JSON auth stage that could (ipv4_dhcp: "on") turned out to need
+           an undocumented public-key exchange step our implementation
+           doesn't do; a documented plain CGI alternative
+           (/cgi-bin/network, dhcp=0/1) consistently returned 400 on this
+           camera. reset_camera_network_to_dhcp()/reset_to_dhcp() stay in
+           the backend unused, to pick this back up later. -->
+      <!-- Reboot needs Admin-level HTTP auth (unlike Set IP, which uses
+           the separate UDP Easy-IP-Setup protocol) -- confirmed against
+           real hardware. Credentials are collected in
+           #reboot-credentials-modal (base.html), not here -- never
+           persisted server-side, typed fresh each time. -->
+      <button class="btn btn-secondary"
+              type="button"
+              onclick="showRebootModal()"
+              {% if session.network_config_in_progress %}disabled{% endif %}>
+        Reboot Camera
+      </button>
     </div>
     {% endif %}
 
@@ -81,7 +164,7 @@
     <div class="status-row">
       <span class="status-dot {{ 'connected' if session.connected else 'disconnected' }}"></span>
       {% if session.connected %}
-        <span>Connected: <strong>{{ session.camera_id }}</strong> — {{ session.ip }}:{{ session.port }}</span>
+        <span>Connected to: <strong>{{ session.camera_id }}</strong> — {{ session.ip }}:{{ session.port }}</span>
       {% else %}
         <span>Not connected</span>
       {% endif %}
@@ -146,6 +229,26 @@
       </div>
       {% endif %}
     </div>
+
+    {% if supports_camera_title %}
+    <div class="btn-row">
+      <div class="preset-delete-group">
+        <span class="form-label">Camera name:</span>
+        <span id="camera-title-current">{{ session.camera_title or '—' }}</span>
+        <label class="form-label" for="camera-title-input">Change name:</label>
+        <input class="input" type="text" id="camera-title-input" name="name" placeholder="New camera name"
+               {% if not session.connected %}disabled{% endif %}>
+        <button class="btn {{ 'btn-reset-active' if session.connected else 'btn-reset-inactive' }}"
+                hx-post="/api/camera/set-title"
+                hx-target="#camera-panel"
+                hx-swap="outerHTML"
+                hx-include="#camera-title-input"
+                {% if not session.connected %}disabled{% endif %}>
+          Set Name
+        </button>
+      </div>
+    </div>
+    {% endif %}
 
     <!-- Advanced controls — always visible, disabled when not connected -->
     <hr class="divider">
@@ -293,15 +396,6 @@
 </div>
 
 <script>
-function applyDiscovered(val) {
-  if (!val) return;
-  const [ip, port] = val.split('|');
-  const ipEl = document.getElementById('cam-ip');
-  const portEl = document.getElementById('cam-port');
-  if (ipEl) ipEl.value = ip;
-  if (portEl) portEl.value = port;
-}
-
 function presetDeleteSync() {
   const all = document.getElementById('preset-delete-all');
   const start = document.getElementById('preset-start');

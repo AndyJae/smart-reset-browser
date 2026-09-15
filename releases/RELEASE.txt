@@ -1,0 +1,140 @@
+smart-reset v1.2.0 — 2026-09-15
+
+## Changes
+
+### Video Monitor
+- The Video Monitor now shows the camera's own built-in live view by default on
+  Panasonic cameras — first image in well under a second, no NDI setup needed.
+  NDI is still available as an opt-in alternative for any camera brand (check
+  "Enable NDI", previously labelled "Link with camera")
+- Fixed the video monitor not restarting automatically after a browser refresh,
+  or when switching "Enable NDI" on/off while already connected
+- Fixed the waveform mode (RGB Parade / Overlay / Luma) dropdown sometimes
+  showing a different mode than what was actually being displayed
+- Noticeably sharper built-in camera view — the camera's own image is now shown
+  directly instead of being re-encoded at a lower resolution and quality first
+
+### Network configuration & camera identity (Panasonic)
+- New "Configure IP" — pick a discovered camera and change its IP, Netmask, and
+  Gateway directly from the browser (works within about 20 minutes of the
+  camera's last boot); a toast confirms once the camera answers at the new
+  address
+- New "Reboot Camera" button — useful to refresh that 20-minute window without
+  walking over to the camera (asks for admin credentials in a popup, never
+  stored)
+- New Camera Name control — view and change the camera's on-screen name/title;
+  Reset Camera now also resets the name back to the camera's model default,
+  matching what a real factory reset does
+
+### Live external-change detection (Panasonic)
+- The app now detects when a camera setting is changed from somewhere else —
+  most commonly the camera's own web UI — and updates the panel automatically,
+  without polling
+
+### Camera command accuracy
+- Every Panasonic camera module's commands were cross-checked against the
+  official manufacturer interface specifications; several commands that didn't
+  match any documented behaviour for that specific model were removed or
+  corrected (affecting the HE-series, AK-UB300, and others), and several
+  cameras' factory-reset target values were corrected against a real camera's
+  own factory reset
+- AK-UB300: fixed the reset sending two commands for Gain that don't exist for
+  this camera per its interface spec
+
+### Fixes
+- Fixed ABB (black balance) running even when White Balance Mode wasn't set to
+  AWB A/AWB B first — the existing "Set Color Temp first" precondition check
+  only ever applied to AWW, not ABB, on every Panasonic camera
+- AW-UE150A: DRS is now correctly OFF after reset (it was being turned ON)
+- AW-UE150A: Knee is now correctly set to Auto after reset (it previously had
+  no defined end state and could land on OFF)
+- Auto Focus now lands on Auto (ON) after reset on every Panasonic camera,
+  matching Auto Iris — previously only the AW-UE160 did this; all other
+  models left Auto Focus OFF after reset
+- AW-UE145/UE150A: the Matrix Type dropdown could be changed even while
+  Adaptive Matrix was off — it's now greyed out until Adaptive Matrix is
+  switched on, matching how the AW-UE160's Matrix/Gamma dropdowns already
+  behaved
+- Advanced Controls dropdowns now appear in the same order (Gamma → Matrix →
+  Linear Matrix → Color Temp) on every Panasonic camera, instead of a
+  different order per model
+
+---
+
+smart-reset v1.1.0 — 2026-07-13
+
+## Changes
+
+### New camera support
+- Added support for the Panasonic P2 protocol (Varicam 35 / AJ-series cameras) via
+  a new TCP-based transport, including a reset sequence
+
+### Preset management
+- New "Delete Presets" control next to Reset Camera — delete a single preset, a
+  range, or all presets in one go
+- Panasonic UE-series (UE80, UE100, UE150A, UE160 and aliases): clears the
+  preset's memory, name, and thumbnail
+- Panasonic HE-series and HR140 (HE40, HE42, HE50, HE60, HE120, HE130, HR140 and
+  aliases) now also supported — clears the preset's memory (name/thumbnail
+  deletion is UE-series only per Panasonic's interface spec, so it isn't sent to
+  these cameras)
+- Deleting presets and resetting the camera are now independent actions and can't
+  be triggered on top of each other by mistake
+- AW-UE150A now also recognizes AW-UE155 and AW-UN145 as the same camera (they
+  share an identical command set per Panasonic's spec)
+
+### OSD control
+- Panasonic cameras: new OSD ON/OFF button that shows the camera's current state
+- BirdDog cameras: new "Toggle OSD" button (BirdDog's API only supports flipping
+  the menu, not reading its current state, so this one doesn't show ON/OFF)
+
+### AW-UE150A fixes and additions
+- Matrix reset now uses this camera's own command set — it was incorrectly reusing
+  AW-UE160's commands before, which could leave matrix settings wrong after reset
+- Added Matrix Type, Adaptive Matrix, and Gamma Mode controls to Advanced Controls
+- Knee button is now a 3-state control (OFF / Manual / Auto) matching how the
+  camera actually works, instead of a plain on/off switch
+- Removed a "Gamma" on/off button that turned out not to be a real command on this
+  camera model (it was mistakenly copied from the AW-UE160 controls) — the Gamma
+  Mode selector itself is unaffected and still works
+- The White Balance Mode dropdown only had two options, incorrectly labelled
+  "AWW A"/"AWW B" — they actually sent ATW and AWC A, not AWC A/AWC B as labelled.
+  Replaced with the full, correctly-labelled set of six modes this camera actually
+  supports: ATW, AWC A, AWC B, Preset 3200K, Preset 5600K, VAR
+- Reset now leaves White Balance Mode on ATW, matching every other Panasonic
+  camera in this app — it previously switched to AWC A as its final step
+- Fixed the "set Color Temp first" warning to correctly say "AWC A or AWC B" for
+  this camera (it was showing the wrong option names)
+
+### AW-UE160 fixes and additions
+- Knee button is now a 3-state control (OFF / Manual / Auto) instead of a plain
+  on/off switch — the old toggle could never actually put the camera into Auto
+  knee mode
+- Reset sequence checked against a real factory reset and corrected where it
+  didn't match (Level Dependent, Knee Aperture Level, DNR, Preset Matrix), plus a
+  few settings that were previously missing from reset were added (AGC, Frame Mix,
+  Shockless White Balance, Color Temp gain)
+- Fixed a bug where Knee Mode could silently end up in the wrong state right after
+  a reset completed
+- Added a Matrix Preset dropdown control
+- Related dropdowns (Gamma, Matrix Preset, Linear Matrix) are now automatically
+  greyed out while their feature is switched off, so you can't pick a setting that
+  wouldn't actually do anything
+
+### General reliability
+- Fixed camera controls sometimes showing outdated button/dropdown states right
+  after connecting instead of what's actually set on the camera
+- Fixed a bug that could make ABB/AWW (auto black/white balance) silently fail
+- Error messages (invalid IP, unsupported camera, balance precondition not met,
+  etc.) now show as a popup instead of a banner at the top of the panel
+- Fixed the app sometimes not closing properly from the Windows system tray
+  (right-click → Quit) on Windows 11
+
+### NDI Monitor performance
+- The live NDI stream no longer competes with camera control commands — clicking
+  a button while streaming used to feel sluggish, that's fixed now
+- Noticeably smoother live video (measured improvement from roughly 2.5-5 fps to
+  a steady ~25 fps on a typical network)
+- Faster waveform/vectorscope rendering
+- The list of available NDI sources now loads almost instantly instead of taking
+  several seconds

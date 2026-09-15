@@ -179,6 +179,10 @@ a.sidebar-logo { text-decoration: none; display: block; }
   gap: 10px;
   flex-wrap: wrap;
 }
+/* Author stylesheet rules beat the browser's default [hidden]{display:none}
+   regardless of specificity, so .form-row's own display:flex was silently
+   winning over the hidden attribute -- explicit override needed. */
+.form-row[hidden] { display: none; }
 .push-right { margin-left: auto; }
 .btn.push-right { width: auto; min-width: 90px; }
 .form-label {
@@ -186,6 +190,10 @@ a.sidebar-logo { text-decoration: none; display: block; }
   color: var(--text-dim);
   white-space: nowrap;
   min-width: 36px;
+  text-align: right;
+}
+#reboot-credentials-modal .form-label {
+  min-width: 90px;
 }
 .input {
   background: var(--bg-input);
@@ -508,6 +516,26 @@ a.sidebar-logo { text-decoration: none; display: block; }
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed;
+  top: 32px;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--success);
+  border-radius: 8px;
+  padding: 12px 18px;
+  z-index: 200;
+  max-width: 360px;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.toast-warn { border-left-color: var(--text-dim); }
 
 /* ===== Modal ===== */
 .modal-overlay {

@@ -23,6 +23,7 @@ DISPLAY_NAME = "Panasonic AW-UE80"
 SUPPORTS_PRESET_DELETE = True
 SUPPORTS_PRESET_DELETE_NAME_THUMBNAIL = True
 SUPPORTS_OSD_TOGGLE = True
+SUPPORTS_CAMERA_TITLE = True
 
 RESET_COMMANDS = [
     ("ATW TARGET R", "OSJ", "0D", "80"),
@@ -39,7 +40,7 @@ RESET_COMMANDS = [
     ("WHITE CLIP", "OSA", "2E", "1"),
     ("WHITE CLIP LEVEL", "OSA", "2A", "13"),
     ("WHITE CLIP", "OSA", "2E", "0"),
-    ("DNR", "OSD", "3A", "00"),
+    ("DNR", "OSD", "3A", "01"),
     ("MASTER DETAIL", "OSA", "30", "80"),
     ("DETAIL CORING", "OSJ", "12", "0F"),
     ("V DETAIL LEVEL", "OSD", "A1", "80"),
@@ -71,7 +72,7 @@ RESET_COMMANDS = [
     ("PICTURE LEVEL", "OSD", "48", "32"),
     ("AWB GAIN OFFSET", "OSJ", "0C", "0"),
     ("SKIN TONE DETAIL", "OSA", "40", "1"),
-    ("SKIN DETAIL EFFECT", "OSD", "A3", "90"),
+    ("SKIN DETAIL EFFECT", "OSD", "A3", "80"),
     ("SKIN TONE DETAIL", "OSA", "40", "0"),
 ]
 

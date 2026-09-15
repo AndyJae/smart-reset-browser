@@ -15,7 +15,6 @@ from camera_plugins.panasonic.base import (
     build_entries as _build_entries,
     ensure_dropdown_value as _ensure_dropdown_value,
     filter_entries as _filter_entries,
-    send_set_command as _send_set_command,
     skip_reset_commands as _skip_reset_commands,
 )
 
@@ -29,58 +28,47 @@ SUPPORTS_OSD_TOGGLE = True
 # ---------------------------------------------------------------------------
 
 RESET_COMMANDS = [
-    # Gain — AK-UB300 uses OGS to select the active gain region (L/M/H)
-    # and OGU to set the level within that region.
-    # Reset to GAIN SELECT=M (0dB region), level=0dB.
+    # Gain — AK-UB300 uses OGS to select the active gain region (L/M/H) and
+    # a separate per-region level command for each (OSA:50/51/52 = LOW/MID/
+    # HIGH), not the generic OGU used by every other Panasonic module here.
+    # Spec-verified (HDIntegratedCamera_InterfaceSpecifications-E.pdf §3.2.6,
+    # "Gain select"/"LOW gain"/"MID gain"/"HIGH gain" — all four commands
+    # marked "Only enabled for the AK-UB300"; OGU has no AK-UB300 entry in
+    # that spec at all). Reset to GAIN SELECT=M and 0dB (0x7C) in all three
+    # regions, so the region select doesn't matter for the reset outcome.
     ("GAIN SELECT",                      "OGS", "01", "1"),    # 0=LOW 1=MID 2=HIGH
-    ("GAIN",                             "OGU", "08", "08"),   # 0dB within MID region
+    ("LOW GAIN",                         "OSA", "50", "7C"),   # 0dB
+    ("MID GAIN",                         "OSA", "51", "7C"),   # 0dB
+    ("HIGH GAIN",                        "OSA", "52", "7C"),   # 0dB
     ("SUPER GAIN",                       "OSI", "28", "0"),    # Super Gain OFF
-    # White balance ATW targets
-    ("ATW TARGET R",                     "OSJ", "0D", "80"),
-    ("ATW TARGET B",                     "OSJ", "0E", "80"),
-    ("ATW SPEED",                        "OSI", "25", "0"),
-    # Gamma — HLG values: 5=HLG(BT.2100), 6=HLG(USER)
-    ("GAMMA MODE",                       "OSE", "72", "0"),    # 0=HD
-    ("GAMMA",                            "OSA", "6A", "76"),
+    # Gamma
+    ("GAMMA MODE",                       "OSG", "86", "0"),    # 0=HD
     ("BLACK GAMMA",                      "OSA", "07", "80"),
     ("BLACK GAMMA RANGE",                "OSJ", "1B", "1"),
-    # Matrix — table A is active; table select via OSE:50 (0=A, 1=B)
+    # Matrix — table A is active; table select via OSE:50 (0=A, 1=B).
+    # No "MATRIX TYPE" (OSE:31) entry here — that command is spec-verified
+    # as "Only supported by the AW-HE120/AW-HE130/AW-HR140/AW-HE40/AW-UE70/
+    # AW-HE42/AW-UE150" (§3.2.7.3), AK-UB300 is not in that list. AK-UB300
+    # has its own, differently-shaped "Color matrix" On/Off toggle
+    # (OSG:A0) instead — not wired in here, see _run_reset_sequence.
     ("MATRIX TABLE",                     "OSE", "50", "0"),    # 0=A 1=B
-    ("MATRIX TYPE",                      "OSE", "31", "0"),
-    ("ADAPTIVE MATRIX",                  "OSJ", "4F", "0"),
     # DRS
     ("DRS",                              "OSE", "33", "0"),
     # Chroma
     ("CHROMA LEVEL",                     "OSD", "B0", "80"),
-    ("CHROMA PHASE",                     "OSJ", "0B", "80"),
     # Knee
     ("KNEE MODE",                        "OSA", "2D", "1"),
     ("KNEE POINT",                       "OSA", "20", "80"),
     ("KNEE SLOPE",                       "OSA", "24", "63"),
     ("KNEE MODE",                        "OSA", "2D", "0"),
-    # White clip
-    ("WHITE CLIP",                       "OSA", "2E", "1"),
-    ("WHITE CLIP LEVEL",                 "OSA", "2A", "13"),
-    ("WHITE CLIP",                       "OSA", "2E", "0"),
     # Detail
     ("DNR",                              "OSD", "3A", "00"),
     ("MASTER DETAIL",                    "OSA", "30", "80"),
-    ("DETAIL CORING",                    "OSJ", "12", "0F"),
-    ("V DETAIL LEVEL",                   "OSD", "A1", "80"),
-    ("DETAIL FREQUENCY",                 "OSD", "A2", "80"),
-    ("LEVEL DEPEND",                     "OSJ", "13", "80"),
     ("KNEE APERTURE LEVEL",              "OSG", "3F", "02"),
     ("DETAIL GAIN (+)",                  "OSA", "38", "80"),
     ("DETAIL GAIN (-)",                  "OSA", "39", "80"),
     # Haze reduction (box camera feature)
     ("HAZE REDUCTION",                   "OSI", "50", "0"),    # 0=OFF
-    # 6-element linear matrix (applied when MATRIX TYPE=USER)
-    ("MATRIX(R-G)",                      "OSD", "A4", "80"),
-    ("MATRIX(R-B)",                      "OSD", "A5", "80"),
-    ("MATRIX(G-R)",                      "OSD", "A6", "80"),
-    ("MATRIX(G-B)",                      "OSD", "A7", "80"),
-    ("MATRIX(B-R)",                      "OSD", "A8", "80"),
-    ("MATRIX(B-G)",                      "OSD", "A9", "80"),
     # 12-zone colour correction — saturation
     ("COLOR CORRECTION G SATURATION",    "OSD", "8E", "80"),
     ("COLOR CORRECTION G_CY SATURATION", "OSD", "90", "80"),
@@ -107,14 +95,11 @@ RESET_COMMANDS = [
     ("COLOR CORRECTION R_YE PHASE",      "OSD", "89", "80"),
     ("COLOR CORRECTION YE PHASE",        "OSD", "8B", "80"),
     ("COLOR CORRECTION YE_G PHASE",      "OSD", "8D", "80"),
-    # Pedestal / picture level
-    ("MASTER PEDESTAL",                  "OSJ", "0F", "800"),
-    ("PEDESTAL OFFSET",                  "OSJ", "11", "0"),
+    # Picture level
     ("PICTURE LEVEL",                    "OSD", "48", "32"),
-    ("AWB GAIN OFFSET",                  "OSJ", "0C", "0"),
     # Skin tone detail
     ("SKIN TONE DETAIL",                 "OSA", "40", "1"),
-    ("SKIN DETAIL EFFECT",               "OSD", "A3", "90"),
+    ("SKIN DETAIL EFFECT",               "OSD", "A3", "80"),
     ("SKIN TONE DETAIL",                 "OSA", "40", "0"),
 ]
 
@@ -128,7 +113,6 @@ UI_BUTTONS = {
     "aww_white":   {"cmd": "OWS"},
     "drs":         {"on": "OSE:33:1", "off": "OSE:33:0"},
     "knee":        {"on": "OSA:2D:1", "off": "OSA:2D:0"},
-    "white_clip":  {"on": "OSA:2E:1", "off": "OSA:2E:0"},
     "super_gain":  {"on": "OSI:28:1", "off": "OSI:28:0"},
     "osd":         {"on": "DUS:1",    "off": "DUS:0"},
 }
@@ -137,7 +121,6 @@ UI_BUTTON_LABELS = {
     "auto_iris":   "Auto Iris",
     "drs":         "DRS",
     "knee":        "Knee",
-    "white_clip":  "White Clip",
     "awb_black":   "ABB (Black)",
     "aww_white":   "AWW (White)",
     "super_gain":  "Super Gain",
@@ -145,9 +128,9 @@ UI_BUTTON_LABELS = {
 }
 
 UI_LAYOUT = [
-    ("knee",       "drs",       "auto_iris",  "gamma"),
-    ("white_clip", "super_gain", None,        "color_temp"),
-    (None,         None,        None,         "gain_select"),
+    ("knee", "drs",        "auto_iris", "gamma"),
+    (None,   "super_gain", None,        "color_temp"),
+    (None,   None,         None,        "gain_select"),
 ]
 
 UI_DROPDOWNS = {
@@ -160,12 +143,12 @@ UI_DROPDOWNS = {
         ("White Balance is ATW",          "OAW:0"),
     ],
     "gamma": [
-        ("Gamma is HD",         "OSE:72:0"),
-        ("Gamma is FILMLIKE 1", "OSE:72:2"),
-        ("Gamma is FILMLIKE 2", "OSE:72:3"),
-        ("Gamma is FILMLIKE 3", "OSE:72:4"),
-        ("Gamma is HLG",        "OSE:72:5"),
-        ("Gamma is HLG USER",   "OSE:72:6"),
+        ("Gamma is HD",         "OSG:86:0"),
+        ("Gamma is FILMLIKE 1", "OSG:86:1"),
+        ("Gamma is FILMLIKE 2", "OSG:86:2"),
+        ("Gamma is FILMLIKE 3", "OSG:86:3"),
+        ("Gamma is FILM REC",   "OSG:86:4"),
+        ("Gamma is VIDEO REC",  "OSG:86:5"),
     ],
     "gain_select": [
         ("Gain Region is LOW",  "OGS:01:0"),
@@ -185,14 +168,13 @@ UI_FEATURE_QUERIES = {
     "auto_iris":  "QRS",
     "drs":        "QSE:33",
     "knee":       "QSA:2D",
-    "white_clip": "QSA:2E",
     "super_gain": "QSI:28",
     "osd":        "QUS",
 }
 
 UI_DROPDOWN_QUERIES = {
     "color_temp":  "QAW",
-    "gamma":       "QSE:72",
+    "gamma":       "QSG:86",
     "gain_select": "QGS:01",
 }
 
@@ -200,7 +182,6 @@ POST_RESET_FEATURE_STATES = [
     ("auto_iris",  True),
     ("drs",        False),
     ("knee",       False),
-    ("white_clip", False),
     ("super_gain", False),
 ]
 
@@ -214,23 +195,15 @@ POST_RESET_STATUS_QUERIES = [
     ("Auto Iris",    "QRS"),
     ("DRS",          "QSE:33"),
     ("Knee",         "QSA:2D"),
-    ("White Clip",   "QSA:2E"),
     ("Super Gain",   "QSI:28"),
     ("White Balance Mode", "QAW"),
-    ("Gamma Mode",   "QSE:72"),
+    ("Gamma Mode",   "QSG:86"),
     ("Gain Region",  "QGS:01"),
 ]
 
 # ---------------------------------------------------------------------------
 # Command key sets
 # ---------------------------------------------------------------------------
-
-_ATW_KEYS = {("OSJ", "0D"), ("OSJ", "0E")}
-
-_MATRIX_KEYS = {
-    ("OSD", "A4"), ("OSD", "A5"), ("OSD", "A6"),
-    ("OSD", "A7"), ("OSD", "A8"), ("OSD", "A9"),
-}
 
 _COLOR_CORRECT_KEYS = {
     ("OSD", "80"), ("OSD", "81"), ("OSD", "82"), ("OSD", "83"),
@@ -248,20 +221,14 @@ _COLOR_CORRECT_KEYS = {
 def _prepare_reset_environment(context) -> dict:
     prep = {
         "gain_select_mid": False,
-        "gain_default":    False,
         "super_gain_off":  False,
         "nd_through":      False,
-        "hlg_off":         False,
+        "gamma_mode_hd":   False,
     }
 
     context.logging.info("Reset prep: setting GAIN SELECT to MID")
     prep["gain_select_mid"] = _ensure_dropdown_value(
         context, "GAIN SELECT", "QGS:01", "OGS:01", "1"
-    )
-
-    context.logging.info("Reset prep: setting GAIN to 0dB")
-    prep["gain_default"] = _ensure_dropdown_value(
-        context, "GAIN", "QGU", "OGU", "08"
     )
 
     context.logging.info("Reset prep: setting SUPER GAIN OFF")
@@ -274,9 +241,9 @@ def _prepare_reset_environment(context) -> dict:
         context, "ND FILTER", "QFT", "OFT", "0"
     )
 
-    context.logging.info("Reset prep: setting GAMMA MODE to HD (disabling HLG)")
-    prep["hlg_off"] = _ensure_dropdown_value(
-        context, "GAMMA MODE", "QSE:72", "OSE:72", "0"
+    context.logging.info("Reset prep: setting GAMMA MODE to HD")
+    prep["gamma_mode_hd"] = _ensure_dropdown_value(
+        context, "GAMMA MODE", "QSG:86", "OSG:86", "0"
     )
 
     return prep
@@ -285,8 +252,6 @@ def _prepare_reset_environment(context) -> dict:
 def _run_reset_sequence(context, prep: dict) -> None:
     entries = _build_entries(RESET_COMMANDS)
 
-    atw           = _filter_entries(entries, _ATW_KEYS)
-    matrix        = _filter_entries(entries, _MATRIX_KEYS)
     color_correct = _filter_entries(entries, _COLOR_CORRECT_KEYS)
 
     handled: set[int] = set()
@@ -296,35 +261,16 @@ def _run_reset_sequence(context, prep: dict) -> None:
             for e in g:
                 handled.add(e["index"])
 
-    if atw:
-        _ensure_dropdown_value(context, "WHITE BALANCE MODE", "QAW", "OAW", "0")  # ATW
-        _apply_reset_commands(context, atw)
-        _mark(atw)
-
-    # Matrix elements and colour correction both require MATRIX TYPE=USER
-    hlg_blocker = not prep.get("hlg_off", False)
-    if matrix or color_correct:
-        if hlg_blocker:
+    gamma_blocker = not prep.get("gamma_mode_hd", False)
+    if color_correct:
+        if gamma_blocker:
             _skip_reset_commands(
-                context, matrix + color_correct,
-                "GAMMA MODE could not be confirmed non-HLG",
+                context, color_correct,
+                "GAMMA MODE could not be confirmed as HD",
             )
         else:
-            matrix_user_ok = _ensure_dropdown_value(
-                context, "MATRIX TYPE", "QSE:31", "OSE:31", "3"
-            )
-            if matrix_user_ok:
-                if matrix:
-                    _apply_reset_commands(context, matrix)
-                if color_correct:
-                    _apply_reset_commands(context, color_correct)
-                _send_set_command(context, "MATRIX TYPE", "OSE:31:0")
-            else:
-                _skip_reset_commands(
-                    context, matrix + color_correct,
-                    "MATRIX TYPE could not be set to USER",
-                )
-        _mark(matrix, color_correct)
+            _apply_reset_commands(context, color_correct)
+        _mark(color_correct)
 
     remaining = [e for e in entries if e["index"] not in handled]
     _apply_reset_commands(context, remaining)

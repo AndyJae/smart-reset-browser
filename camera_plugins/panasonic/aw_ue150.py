@@ -24,6 +24,7 @@ DISPLAY_NAME     = "Panasonic AW-UE150A"
 SUPPORTS_PRESET_DELETE = True
 SUPPORTS_PRESET_DELETE_NAME_THUMBNAIL = True
 SUPPORTS_OSD_TOGGLE = True
+SUPPORTS_CAMERA_TITLE = True
 
 # ---------------------------------------------------------------------------
 # RESET_COMMANDS — derived from UE160 with UE150A-specific transforms

@@ -1,39 +1,47 @@
-"""FastAPI application — all routes."""
+"""FastAPI application — app setup, startup/shutdown, router registration,
+and the camera routes not yet split into web/routes/* (see CLAUDE.md,
+"Code-organization improvement backlog" -> "Split web/app.py into routers")."""
 
 import asyncio
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 
 from camera_plugins.birddog.transport import BirdDogTransport
+from camera_plugins.p2.transport import P2Transport
 from camera_plugins.panasonic.base import delete_presets
+from camera_plugins.panasonic.notify import match_notification, parse_notification_frame
 from camera_plugins.panasonic.transport import PanasonicTransport
-from core.exceptions import CameraDiscoveryError
 from core.registry import PluginRegistry
 from core.reset_engine import ResetEngine
 from smart_reset.camera_state import CameraSession
+from web.routes import h264, ndi, network, system
+from web.routes.common import (
+    BASE_DIR,
+    _DEFAULT_UI_BUTTONS,
+    _DEFAULT_UI_LAYOUT,
+    _executor,
+    _panasonic_udp_lock,
+    _registry,
+    _render_panel,
+    _session,
+    templates,
+)
 from web.ws_manager import WebSocketLogHandler, manager as ws_manager
 
 # ---------------------------------------------------------------------------
 # App setup
 # ---------------------------------------------------------------------------
 
-BASE_DIR = Path(__file__).parent
-
 app = FastAPI(title="smart-reset")
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-
-_executor = ThreadPoolExecutor(max_workers=4)
-
-_LOG_PATH = Path.home() / "smart-reset.log"
-_file_handler: logging.FileHandler | None = None
+app.include_router(h264.router)
+app.include_router(ndi.router)
+app.include_router(network.router)
+app.include_router(system.router)
 
 
 # ---------------------------------------------------------------------------
@@ -62,6 +70,7 @@ async def on_startup():
     ]
     _panasonic_ak_modules = ["ak_ub300"]
     _birddog_modules = ["p100", "p110", "p200", "p240", "p4k", "p_generic"]
+    _p2_modules = ["p2_varicam35"]
 
     registry = PluginRegistry()
     registry.load_package(
@@ -79,8 +88,14 @@ async def on_startup():
         module_prefix="p",
         frozen_names=_birddog_modules if _frozen else None,
     )
+    registry.load_package(
+        "camera_plugins.p2",
+        module_prefix="p2_",
+        frozen_names=_p2_modules if _frozen else None,
+    )
     registry.register_transport("panasonic", PanasonicTransport())
     registry.register_transport("birddog", BirdDogTransport())
+    registry.register_transport("p2", P2Transport())
     app.state.registry = registry
     app.state.session = CameraSession()
 
@@ -109,76 +124,19 @@ async def on_startup():
 
 @app.on_event("shutdown")
 async def on_shutdown():
+    session: CameraSession | None = getattr(app.state, "session", None)
+    if session is not None and session.notify_server is not None:
+        # Best-effort — skip the HTTP deregister call so shutdown stays fast.
+        session.notify_server.close()
+        session.notify_server = None
     _executor.shutdown(wait=False)
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-def _session(request: Request) -> CameraSession:
-    return request.app.state.session
-
-
-def _registry(request: Request) -> PluginRegistry:
-    return request.app.state.registry
-
-
-_DEFAULT_UI_LAYOUT = [
-    ("knee",       "flare",   "gamma",         "gamma"),
-    ("drs",        "auto_iris","auto_focus",    "color_temp"),
-    ("white_clip", "matrix",  "linear_matrix", "linear_matrix"),
-]
-
-_DEFAULT_UI_BUTTONS = {
-    "knee":          {"on": "", "off": ""},
-    "flare":         {"on": "", "off": ""},
-    "gamma":         {"on": "", "off": ""},
-    "drs":           {"on": "", "off": ""},
-    "auto_iris":     {"on": "", "off": ""},
-    "auto_focus":    {"on": "", "off": ""},
-    "white_clip":    {"on": "", "off": ""},
-    "matrix":        {"on": "", "off": ""},
-    "linear_matrix": {"on": "", "off": ""},
-    "awb_black":     {"cmd": ""},
-    "aww_white":     {"cmd": ""},
-}
-
-
-def _render_panel(request: Request, **extra):
-    session: CameraSession = _session(request)
-    module = _registry(request).resolve_module(session.camera_id)
-    ui_buttons = getattr(module, "UI_BUTTONS", {}) if module else _DEFAULT_UI_BUTTONS
-    ui_dropdowns = getattr(module, "UI_DROPDOWNS", {}) if module else {}
-
-    ui_dropdowns_sync = set(getattr(module, "UI_BUTTON_DROPDOWN_SYNC", {}).keys()) if module else set()
-    ui_button_labels = getattr(module, "UI_BUTTON_LABELS", {}) if module else {}
-    ui_button_conditions = getattr(module, "UI_BUTTON_CONDITIONS", {}) if module else {}
-    ui_dropdown_conditions = getattr(module, "UI_DROPDOWN_CONDITIONS", {}) if module else {}
-    for _gate_keys in ui_dropdown_conditions.values():
-        ui_dropdowns_sync.update(_gate_keys)
-    ui_layout = getattr(module, "UI_LAYOUT", None) if module else None
-    if ui_layout is None:
-        ui_layout = _DEFAULT_UI_LAYOUT
-    ui_balance_dropdown = getattr(module, "UI_BALANCE_DROPDOWN", None) if module else None
-    ctx = {
-        "request": request,
-        "session": session,
-        "ui_buttons": ui_buttons,
-        "ui_dropdowns": ui_dropdowns,
-        "ui_dropdowns_sync": ui_dropdowns_sync,
-        "ui_button_labels": ui_button_labels,
-        "ui_button_conditions": ui_button_conditions,
-        "ui_dropdown_conditions": ui_dropdown_conditions,
-        "ui_layout": ui_layout,
-        "ui_balance_dropdown": ui_balance_dropdown,
-        "supports_preset_delete": bool(module and getattr(module, "SUPPORTS_PRESET_DELETE", False)),
-        "supports_osd_toggle": bool(module and getattr(module, "SUPPORTS_OSD_TOGGLE", False)),
-        "supports_osd_trigger": bool(module and getattr(module, "SUPPORTS_OSD_TRIGGER", False)),
-        **extra,
-    }
-    return templates.TemplateResponse("partials/camera_panel.html", ctx)
-
+# _session / _registry / _render_panel now live in web/routes/common.py
+# (imported above) -- shared with the split-out route modules.
 
 def _do_reset(session, module, registry: PluginRegistry, sid, ip, port) -> dict:
     """
@@ -191,6 +149,21 @@ def _do_reset(session, module, registry: PluginRegistry, sid, ip, port) -> dict:
         raise RuntimeError(f"No transport registered for camera '{camera_id}' — cannot reset.")
     engine = ResetEngine(module, transport, session, sid, ip, port)
     result = engine.run()
+
+    # A real camera-native factory reset also clears the name/title back to
+    # the model's own default (confirmed live: a freshly factory-reset
+    # AW-UE160 reported "AW-UE160" as its title, matching CAMERA_ID exactly)
+    # -- match that here so "Reset Camera" behaves the same way. Best-effort:
+    # set_camera_title() never raises, a failure here shouldn't affect the
+    # rest of the reset result.
+    if getattr(module, "SUPPORTS_CAMERA_TITLE", False):
+        default_title = getattr(module, "CAMERA_ID", "")
+        if default_title:
+            if transport.set_camera_title(ip, port, default_title):
+                session.camera_title = default_title
+            else:
+                logging.error(f"Failed to reset camera title to default for {ip}:{port}")
+
     return result.to_ws_event()
 
 
@@ -319,6 +292,116 @@ def _panasonic_query_for_cmd(cmd: str) -> "tuple[str, str] | None":
     return f"Q{prefix[1:]}:{addr}", value
 
 
+_NOTIFY_LEGACY_DROPDOWN_ATTRS = {
+    "color_temp": "c_temp_selection",
+    "gamma": "gamma_selection",
+    "linear_matrix": "lmatrix_selection",
+}
+
+
+async def _start_notification_listener(
+    session: CameraSession, module, transport, ip: str, port: str, sid: int
+):
+    """Start a TCP listener for Panasonic camera update-notification pushes.
+
+    Registers with the camera (GET /cgi-bin/event?connect=start&my_port=...)
+    so it opens a TCP connection back to us whenever ANY client — including
+    its own web UI — changes a setting, letting the panel reflect changes
+    made outside this app. Best-effort: any failure here just means no live
+    external-change detection for this connection, never blocks connect.
+
+    ip, port, and sid must be captured by the caller before this runs (same
+    staleness-guard pattern as _sync_feature_states, Hard Rule #12) — every
+    session write below is re-checked against live session state first.
+    """
+
+    async def _on_notification(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        data = b""
+        try:
+            try:
+                while len(data) <= 4096:
+                    chunk = await asyncio.wait_for(reader.read(4096), timeout=2.0)
+                    if not chunk:
+                        break
+                    data += chunk
+            except asyncio.TimeoutError:
+                pass
+        finally:
+            writer.close()
+
+        cmd = parse_notification_frame(data)
+        if not cmd:
+            return
+        if not session.connected or session.session_id != sid or session.ip != ip or session.port != port:
+            return
+        match = match_notification(module, cmd)
+        if match is None:
+            return
+        kind, key, value = match
+        if kind == "feature":
+            session.feature_states[key] = value
+        elif kind == "dropdown":
+            session.dropdown_selections[key] = value
+            legacy_attr = _NOTIFY_LEGACY_DROPDOWN_ATTRS.get(key)
+            if legacy_attr:
+                setattr(session, legacy_attr, value)
+        elif kind == "cycle":
+            session.cycle_states[key] = value
+        else:
+            return
+        logging.info(f"External change detected: {cmd} -> {key}={value}")
+        await ws_manager.broadcast_json({"type": "feature_sync_done"})
+
+    try:
+        server = await asyncio.start_server(_on_notification, "0.0.0.0", 0)
+    except Exception as exc:
+        logging.warning(f"Could not start update-notification listener: {exc}")
+        return
+    my_port = server.sockets[0].getsockname()[1]
+
+    loop = asyncio.get_running_loop()
+    ok = await loop.run_in_executor(_executor, transport.register_notifications, ip, port, my_port)
+
+    if not session.connected or session.session_id != sid or session.ip != ip or session.port != port:
+        server.close()
+        return
+    if not ok:
+        logging.warning(
+            f"Update-notification registration failed for {ip}:{port} — "
+            "live external-change detection unavailable for this connection."
+        )
+        server.close()
+        return
+
+    session.notify_server = server
+    session.notify_port = my_port
+    logging.info(f"Update notifications registered on port {my_port} for {ip}:{port}")
+
+
+async def _stop_notification_listener(session: CameraSession):
+    """Tear down the update-notification listener, if any (best-effort deregister)."""
+    server = session.notify_server
+    if server is None:
+        return
+    ip, port, my_port = session.ip, session.port, session.notify_port
+    session.notify_server = None
+    session.notify_port = 0
+
+    if ip and port and my_port:
+        loop = asyncio.get_running_loop()
+        transport = PanasonicTransport()
+        try:
+            await loop.run_in_executor(_executor, transport.deregister_notifications, ip, port, my_port)
+        except Exception:
+            pass
+
+    server.close()
+    try:
+        await server.wait_closed()
+    except Exception:
+        pass
+
+
 def _configure_command_maps(session: CameraSession, module):
     """Populate dropdown command maps from UI_DROPDOWNS."""
     ui_dropdowns = getattr(module, "UI_DROPDOWNS", {})
@@ -366,57 +449,8 @@ async def index(request: Request):
         "supports_preset_delete": bool(module and getattr(module, "SUPPORTS_PRESET_DELETE", False)),
         "supports_osd_toggle": bool(module and getattr(module, "SUPPORTS_OSD_TOGGLE", False)),
         "supports_osd_trigger": bool(module and getattr(module, "SUPPORTS_OSD_TRIGGER", False)),
+        "supports_camera_title": bool(module and getattr(module, "SUPPORTS_CAMERA_TITLE", False)),
     })
-
-
-# ---------------------------------------------------------------------------
-# Routes — Camera scan
-# ---------------------------------------------------------------------------
-
-@app.post("/api/camera/scan", response_class=HTMLResponse)
-async def scan_cameras(request: Request):
-    session = _session(request)
-    if session.scan_in_progress:
-        return _render_panel(request)
-    session.scan_in_progress = True
-
-    loop = asyncio.get_running_loop()
-    transports = list(_registry(request).all_transports().items())
-
-    async def _discover_one(name: str, transport):
-        def _run():
-            try:
-                return transport.discover()
-            except CameraDiscoveryError as exc:
-                logging.error(f"Network scan [{name}] failed: {exc}")
-                return []
-            except Exception as exc:
-                logging.error(f"Network scan [{name}] error: {exc}")
-                return []
-        return await loop.run_in_executor(_executor, _run)
-
-    logging.info(f"Network scan started ({len(transports)} transport(s))...")
-    try:
-        results_list = await asyncio.gather(
-            *[_discover_one(n, t) for n, t in transports]
-        )
-        # Merge results, deduplicate by IP
-        seen_ips: set[str] = set()
-        merged: list[dict] = []
-        for results in results_list:
-            for cam in results:
-                if cam["ip"] not in seen_ips:
-                    seen_ips.add(cam["ip"])
-                    merged.append(cam)
-        session.discovered_cameras = merged
-        logging.info(f"Network scan complete: {len(merged)} camera(s) found.")
-    except Exception as exc:
-        logging.error(f"Network scan error: {exc}")
-        session.discovered_cameras = []
-    finally:
-        session.scan_in_progress = False
-
-    return _render_panel(request)
 
 
 # ---------------------------------------------------------------------------
@@ -498,6 +532,11 @@ async def connect_camera(request: Request):
     session.session_id += 1
     _configure_command_maps(session, module)
 
+    if module and getattr(module, "SUPPORTS_CAMERA_TITLE", False) and transport is not None:
+        session.camera_title = await loop.run_in_executor(
+            _executor, transport.query_camera_title, ip, port
+        )
+
     display = getattr(module, "DISPLAY_NAME", camera_id) if module else camera_id
     logging.info(f"Connected: {display} at {ip}:{port} (session {session.session_id})")
 
@@ -514,6 +553,39 @@ async def connect_camera(request: Request):
                 await ws_manager.broadcast_json({"type": "feature_sync_done"})
         asyncio.create_task(_do_sync())
 
+        if getattr(module, "PROTOCOL", "panasonic") == "panasonic" and transport is not None:
+            asyncio.create_task(
+                _start_notification_listener(session, module, transport, ip, port, _sid)
+            )
+
+            # Manual Connect (as opposed to picking a camera from the Scan
+            # Network dropdown) never populates session.selected_discovery,
+            # so the Configure-IP UI stays hidden even though it's usable
+            # for this camera. Run a one-shot discovery lookup in the
+            # background to get the MAC/netmask/gateway Configure-IP needs
+            # (only available via the UDP discovery reply, not plain CGI) --
+            # skip it if a matching selection already exists (e.g. the user
+            # did come via the dropdown), to avoid redundant UDP traffic.
+            if session.selected_discovery is None or session.selected_discovery.get("ip") != ip:
+                async def _discover_selected():
+                    loop = asyncio.get_running_loop()
+                    try:
+                        async with _panasonic_udp_lock:
+                            cam = await loop.run_in_executor(_executor, transport.discover_at, ip)
+                    except Exception as exc:
+                        logging.debug(f"Post-connect discovery lookup failed for {ip}: {exc}")
+                        return
+                    if cam is None or session.session_id != _sid:
+                        return
+                    cam["protocol"] = "panasonic"
+                    session.discovered_cameras = [
+                        c for c in session.discovered_cameras if c.get("ip") != ip
+                    ] + [cam]
+                    session.selected_discovery = cam
+                    session.selected_discovery_index = len(session.discovered_cameras) - 1
+                    await ws_manager.broadcast_json({"type": "network_discovery_done"})
+                asyncio.create_task(_discover_selected())
+
     await ws_manager.broadcast_json({"type": "camera_connected", "ip": ip, "camera_id": camera_id})
     return _render_panel(request)
 
@@ -523,6 +595,7 @@ async def disconnect_camera(request: Request):
     session = _session(request)
     if session.connected:
         logging.info(f"Disconnected from {session.ip}:{session.port}")
+    await _stop_notification_listener(session)
     session.reset_connection()
     await ws_manager.broadcast_json({"type": "camera_disconnected"})
     return _render_panel(request)
@@ -984,143 +1057,3 @@ async def start_balance(request: Request, button_key: str):
     return _render_panel(request)
 
 
-# ---------------------------------------------------------------------------
-# Routes — File logging
-# ---------------------------------------------------------------------------
-
-@app.post("/api/logging")
-async def toggle_file_logging(request: Request):
-    global _file_handler
-    data = await request.json()
-    enabled = bool(data.get("enabled", False))
-    root = logging.getLogger()
-    if enabled:
-        if _file_handler is None:
-            _file_handler = logging.FileHandler(_LOG_PATH, encoding="utf-8")
-            _file_handler.setFormatter(
-                logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
-            )
-            root.addHandler(_file_handler)
-            logging.info(f"File logging started → {_LOG_PATH}")
-    else:
-        if _file_handler is not None:
-            logging.info("File logging stopped.")
-            root.removeHandler(_file_handler)
-            _file_handler.close()
-            _file_handler = None
-    return JSONResponse({"enabled": enabled, "path": str(_LOG_PATH)})
-
-
-# ---------------------------------------------------------------------------
-# Routes — NDI
-# ---------------------------------------------------------------------------
-
-@app.get("/api/ndi/sources")
-async def ndi_sources():
-    """Return available NDI sources and SDK availability."""
-    loop = asyncio.get_running_loop()
-    try:
-        from ndi.ndi_input import is_available, list_sources
-        if not is_available():
-            from ndi.ndi_input import _LOAD_ERROR
-            return JSONResponse({"sources": [], "ndi_available": False, "error": _LOAD_ERROR})
-        sources = await loop.run_in_executor(_executor, list_sources)
-        return JSONResponse({"sources": sources, "ndi_available": True})
-    except Exception as exc:
-        logging.error(f"NDI source discovery failed: {exc}")
-        return JSONResponse({"sources": [], "ndi_available": False, "error": str(exc)})
-
-
-_WAVEFORM_MODES = {"parade", "overlay", "luma"}
-
-@app.websocket("/ws/ndi")
-async def ndi_monitor(
-    websocket: WebSocket,
-    source: str = Query(...),
-    mode: str = Query("parade"),
-):
-    """Stream video + waveform JPEG frames from an NDI source.
-
-    Binary messages are prefixed with a 1-byte type tag:
-        0x01 = video JPEG
-        0x02 = waveform JPEG
-
-    The client can send a text message ("parade" | "overlay" | "luma") at any
-    time to switch the waveform mode without reconnecting.
-    """
-    await websocket.accept()
-    loop = asyncio.get_running_loop()
-
-    from ndi.ndi_input import NDIFrameStream, encode_jpeg
-    from ndi.scopes import waveform, vectorscope
-
-    scope_mode = [mode if mode in _WAVEFORM_MODES else "parade"]
-
-    async def _receive_messages():
-        """Background task: listen for mode-change messages from the client."""
-        try:
-            while True:
-                text = await websocket.receive_text()
-                if text in _WAVEFORM_MODES:
-                    scope_mode[0] = text
-        except Exception:
-            pass
-
-    recv_task = asyncio.create_task(_receive_messages())
-
-    # Dedicated executor for this NDI session — created only while this
-    # connection is open, so frame capture/encoding never queues behind
-    # camera-control commands on the shared _executor (and vice versa).
-    ndi_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ndi")
-
-    stream = NDIFrameStream(source)
-    try:
-        await loop.run_in_executor(ndi_executor, stream.open)
-    except Exception as exc:
-        await websocket.send_text(f"ERROR: {exc}")
-        await websocket.close()
-        recv_task.cancel()
-        ndi_executor.shutdown(wait=False)
-        return
-
-    def _process(frame, current_mode):
-        video_jpg = encode_jpeg(frame, width=640)
-        wave_img  = waveform(frame, mode=current_mode, out_w=640, out_h=360)
-        wave_jpg  = encode_jpeg(wave_img, width=640, quality=85)
-        vec_img   = vectorscope(frame, out_size=512)
-        vec_jpg   = encode_jpeg(vec_img, width=512, quality=85)
-        return video_jpg, wave_jpg, vec_jpg
-
-    try:
-        while True:
-            frame = await loop.run_in_executor(ndi_executor, lambda: stream.next_frame(200))
-            if frame is not None:
-                current_mode = scope_mode[0]
-                video_jpg, wave_jpg, vec_jpg = await loop.run_in_executor(
-                    ndi_executor, lambda: _process(frame, current_mode)
-                )
-                await websocket.send_bytes(b"\x01" + video_jpg)
-                await websocket.send_bytes(b"\x02" + wave_jpg)
-                await websocket.send_bytes(b"\x03" + vec_jpg)
-            else:
-                await asyncio.sleep(0.05)
-    except (WebSocketDisconnect, Exception):
-        pass
-    finally:
-        recv_task.cancel()
-        await loop.run_in_executor(ndi_executor, stream.close)
-        ndi_executor.shutdown(wait=False)
-
-
-# ---------------------------------------------------------------------------
-# WebSocket
-# ---------------------------------------------------------------------------
-
-@app.websocket("/ws/logs")
-async def websocket_logs(websocket: WebSocket):
-    await ws_manager.connect(websocket)
-    try:
-        while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        ws_manager.disconnect(websocket)

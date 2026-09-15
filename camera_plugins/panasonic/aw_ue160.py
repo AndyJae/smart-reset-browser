@@ -22,6 +22,7 @@ DISPLAY_NAME = "Panasonic AW-UE160"
 SUPPORTS_PRESET_DELETE = True
 SUPPORTS_PRESET_DELETE_NAME_THUMBNAIL = True
 SUPPORTS_OSD_TOGGLE = True
+SUPPORTS_CAMERA_TITLE = True
 
 RESET_COMMANDS = [
     ("CAMERA GAIN", "OSL", "25", "08"),
@@ -189,8 +190,8 @@ UI_BUTTON_LABELS = {
 
 UI_DROPDOWNS = {
     "color_temp": [
-        ("White Balance is AWB A",       "OAW:1"),
-        ("White Balance is AWB B",       "OAW:2"),
+        ("White Balance is AWC A",       "OAW:1"),
+        ("White Balance is AWC B",       "OAW:2"),
         ("White Balance is Preset 3200K","OAW:4"),
         ("White Balance is Preset 5600K","OAW:5"),
         ("White Balance is VAR",         "OAW:9"),
@@ -215,7 +216,7 @@ UI_DROPDOWNS = {
     ],
 }
 
-AWW_REQUIRED_OPTIONS = ["White Balance is AWB A", "White Balance is AWB B"]
+AWW_REQUIRED_OPTIONS = ["White Balance is AWC A", "White Balance is AWC B"]
 
 BALANCE_COMPLETION_QUERIES = {
     "awb_black": "QAW",

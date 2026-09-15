@@ -20,6 +20,7 @@ DISPLAY_NAME = "Panasonic AW-UE100"
 SUPPORTS_PRESET_DELETE = True
 SUPPORTS_PRESET_DELETE_NAME_THUMBNAIL = True
 SUPPORTS_OSD_TOGGLE = True
+SUPPORTS_CAMERA_TITLE = True
 
 RESET_COMMANDS = [
     ("ATW TARGET R", "OSJ", "0D", "80"),
@@ -35,13 +36,13 @@ RESET_COMMANDS = [
     ("CHROMA LEVEL", "OSD", "B0", "80"),
     ("CHROMA PHASE", "OSJ", "0B", "80"),
     ("KNEE MODE", "OSA", "2D", "1"),
-    ("KNEE POINT", "OSA", "20", "80"),
+    ("KNEE POINT", "OSA", "20", "7E"),
     ("KNEE SLOPE", "OSA", "24", "63"),
     ("KNEE MODE", "OSA", "2D", "0"),
     ("WHITE CLIP", "OSA", "2E", "1"),
     ("WHITE CLIP LEVEL", "OSA", "2A", "13"),
-    ("WHITE CLIP", "OSA", "2E", "0"),
-    ("DNR", "OSD", "3A", "00"),
+    ("WHITE CLIP", "OSA", "2E", "1"),
+    ("DNR", "OSD", "3A", "02"),
     ("MASTER DETAIL", "OSA", "30", "80"),
     ("DETAIL CORING", "OSJ", "12", "0F"),
     ("V DETAIL LEVEL", "OSD", "A1", "80"),
@@ -50,30 +51,30 @@ RESET_COMMANDS = [
     ("KNEE APERTURE LEVEL", "OSG", "3F", "02"),
     ("DETAIL GAIN (+)", "OSA", "38", "80"),
     ("DETAIL GAIN (-)", "OSA", "39", "80"),
-    ("COLOR CORRECTION G SATURATION", "OSD", "8E", "80"),
+    ("COLOR CORRECTION G SATURATION", "OSD", "8E", "86"),
     ("COLOR CORRECTION G_CY SATURATION", "OSD", "90", "80"),
-    ("COLOR CORRECTION CY SATURATION", "OSD", "92", "80"),
-    ("COLOR CORRECTION CY_B SATURATION", "OSD", "94", "80"),
-    ("COLOR CORRECTION B SATURATION", "OSD", "96", "80"),
-    ("COLOR CORRECTION B_MG SATURATION", "OSD", "80", "80"),
-    ("COLOR CORRECTION MG SATURATION", "OSD", "82", "80"),
-    ("COLOR CORRECTION MG_R SATURATION", "OSD", "84", "80"),
-    ("COLOR CORRECTION R SATURATION", "OSD", "86", "80"),
-    ("COLOR CORRECTION R_YE SATURATION", "OSD", "88", "80"),
-    ("COLOR CORRECTION YE SATURATION", "OSD", "8A", "80"),
-    ("COLOR CORRECTION YE_G SATURATION", "OSD", "8C", "80"),
-    ("COLOR CORRECTION G PHASE", "OSD", "8F", "80"),
-    ("COLOR CORRECTION G_CY PHASE", "OSD", "91", "80"),
-    ("COLOR CORRECTION CY PHASE", "OSD", "93", "80"),
-    ("COLOR CORRECTION CY_B PHASE", "OSD", "95", "80"),
-    ("COLOR CORRECTION B PHASE", "OSD", "97", "80"),
-    ("COLOR CORRECTION B_MG PHASE", "OSD", "81", "80"),
-    ("COLOR CORRECTION MG PHASE", "OSD", "83", "80"),
-    ("COLOR CORRECTION MG_R PHASE", "OSD", "85", "80"),
-    ("COLOR CORRECTION R PHASE", "OSD", "87", "80"),
-    ("COLOR CORRECTION R_YE PHASE", "OSD", "89", "80"),
-    ("COLOR CORRECTION YE PHASE", "OSD", "8B", "80"),
-    ("COLOR CORRECTION YE_G PHASE", "OSD", "8D", "80"),
+    ("COLOR CORRECTION CY SATURATION", "OSD", "92", "7C"),
+    ("COLOR CORRECTION CY_B SATURATION", "OSD", "94", "75"),
+    ("COLOR CORRECTION B SATURATION", "OSD", "96", "71"),
+    ("COLOR CORRECTION B_MG SATURATION", "OSD", "80", "7A"),
+    ("COLOR CORRECTION MG SATURATION", "OSD", "82", "77"),
+    ("COLOR CORRECTION MG_R SATURATION", "OSD", "84", "72"),
+    ("COLOR CORRECTION R SATURATION", "OSD", "86", "72"),
+    ("COLOR CORRECTION R_YE SATURATION", "OSD", "88", "79"),
+    ("COLOR CORRECTION YE SATURATION", "OSD", "8A", "82"),
+    ("COLOR CORRECTION YE_G SATURATION", "OSD", "8C", "87"),
+    ("COLOR CORRECTION G PHASE", "OSD", "8F", "91"),
+    ("COLOR CORRECTION G_CY PHASE", "OSD", "91", "8E"),
+    ("COLOR CORRECTION CY PHASE", "OSD", "93", "8A"),
+    ("COLOR CORRECTION CY_B PHASE", "OSD", "95", "8E"),
+    ("COLOR CORRECTION B PHASE", "OSD", "97", "7D"),
+    ("COLOR CORRECTION B_MG PHASE", "OSD", "81", "83"),
+    ("COLOR CORRECTION MG PHASE", "OSD", "83", "85"),
+    ("COLOR CORRECTION MG_R PHASE", "OSD", "85", "86"),
+    ("COLOR CORRECTION R PHASE", "OSD", "87", "7B"),
+    ("COLOR CORRECTION R_YE PHASE", "OSD", "89", "85"),
+    ("COLOR CORRECTION YE PHASE", "OSD", "8B", "83"),
+    ("COLOR CORRECTION YE_G PHASE", "OSD", "8D", "89"),
     ("MASTER PEDESTAL", "OSJ", "0F", "800"),
     ("PEDESTAL OFFSET", "OSJ", "11", "0"),
     ("PICTURE LEVEL", "OSD", "48", "32"),
@@ -112,8 +113,8 @@ UI_LAYOUT = [
 
 UI_DROPDOWNS = {
     "color_temp": [
-        ("White Balance is AWB A",       "OAW:1"),
-        ("White Balance is AWB B",       "OAW:2"),
+        ("White Balance is AWC A",       "OAW:1"),
+        ("White Balance is AWC B",       "OAW:2"),
         ("White Balance is Preset 3200K","OAW:4"),
         ("White Balance is Preset 5600K","OAW:5"),
         ("White Balance is VAR",         "OAW:9"),
@@ -127,7 +128,7 @@ UI_DROPDOWNS = {
     ],
 }
 
-AWW_REQUIRED_OPTIONS = ["White Balance is AWB A", "White Balance is AWB B"]
+AWW_REQUIRED_OPTIONS = ["White Balance is AWC A", "White Balance is AWC B"]
 
 BALANCE_COMPLETION_QUERIES = {
     "awb_black": "QAW",
@@ -152,8 +153,7 @@ POST_RESET_FEATURE_STATES = [
     ("auto_iris",  True),
     ("auto_focus", True),
     ("drs",        False),
-    ("knee",       False),
-    ("white_clip", False),
+    ("white_clip", True),
 ]
 
 POST_RESET_DROPDOWN_DEFAULTS = {
@@ -263,6 +263,8 @@ def _run_reset_sequence(context, _prep: dict) -> None:
 
     remaining = [e for e in entries if e["index"] not in handled]
     _apply_reset_commands(context, remaining)
+
+    _send_set_command(context, "KNEE MODE", "OSA:2D:2")  # AUTO, matches factory default
 
 
 def run_reset(context) -> None:

@@ -15,18 +15,18 @@
 
 <div class="main-ndi">
   <section class="panel ndi-monitor-panel">
-    <div class="panel-title">NDI Monitor</div>
+    <div class="panel-title">Video Monitor</div>
 
     <div class="ndi-sdk-warning" style="display:none"></div>
 
     <div class="form-row">
       <label class="toggle-row">
         <input type="checkbox" id="ndi-sync-camera" onchange="ndiSyncToggle(this.checked)">
-        <span>Link with camera</span>
+        <span>Enable NDI</span>
       </label>
     </div>
 
-    <div class="form-row">
+    <div class="form-row" id="ndi-controls-row" style="display:none">
       <select id="ndi-source-select" class="input select-wide">
         <option value="">— select source —</option>
       </select>
@@ -52,25 +52,26 @@
 
     <div id="ndi-monitor-wrap" class="ndi-monitor-wrap" style="display:none">
       <img id="ndi-frame" class="ndi-frame ndi-clickable" alt="NDI feed" onclick="ndiFullscreenOpen(1)" style="display:none">
-      <div id="ndi-frame-placeholder" class="ndi-placeholder">No NDI source connected</div>
+      <div id="ndi-frame-placeholder" class="ndi-placeholder">No video source detected</div>
       <div id="ndi-status" class="ndi-status-badge">connecting…</div>
     </div>
 
     <div id="ndi-waveform-wrap" class="ndi-waveform-wrap" style="display:none">
       <img id="ndi-waveform" class="ndi-waveform ndi-clickable" alt="Waveform" onclick="ndiFullscreenOpen(2)" style="display:none">
-      <div id="ndi-waveform-placeholder" class="ndi-placeholder">No NDI source connected</div>
+      <div id="ndi-waveform-placeholder" class="ndi-placeholder">No video source detected</div>
       <div id="ndi-scope-label" class="ndi-scope-label">Waveform — RGB Parade</div>
     </div>
 
     <div id="ndi-vectorscope-wrap" class="ndi-vectorscope-wrap" style="display:none">
       <img id="ndi-vectorscope" class="ndi-vectorscope ndi-clickable" alt="Vectorscope" onclick="ndiFullscreenOpen(3)" style="display:none">
-      <div id="ndi-vectorscope-placeholder" class="ndi-placeholder">No NDI source connected</div>
+      <div id="ndi-vectorscope-placeholder" class="ndi-placeholder">No video source detected</div>
       <div class="ndi-scope-label">Vectorscope — YCbCr</div>
     </div>
 
     <p class="ndi-hint">
-      The first image takes <strong>3–4 seconds</strong> to appear while the NDI connection is established.<br>
-      New sources on the network are only detected after pressing <strong>Refresh</strong>.
+      The Panasonic PTZ built-in camera view appears almost instantly. NDI sources take a few seconds
+      longer while the connection is established (typically <strong>3–4 seconds</strong>).<br>
+      New NDI sources on the network are only detected after pressing <strong>Refresh</strong>.
     </p>
   </section>
 </div>

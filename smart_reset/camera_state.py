@@ -12,12 +12,20 @@ class CameraSession:
         self.port: str = "80"
         self.connected: bool = False
         self.camera_id: Optional[str] = None
+        # Current on-camera name/title (Panasonic OSJ:5C/QSJ:5C), queried on
+        # connect and updated immediately after a successful set-title call.
+        self.camera_title: Optional[str] = None
 
         self.connect_in_progress: bool = False
         self.reset_in_progress: bool = False
         self.preset_delete_in_progress: bool = False
         self.balance_in_progress: bool = False
         self.scan_in_progress: bool = False
+        # Guards "Configure IP" (set static / reset to DHCP) requests. Like
+        # scan_in_progress, this is independent of the connect session (it
+        # targets a discovered-but-not-necessarily-connected camera), so it
+        # is intentionally not cleared by reset_connection() below.
+        self.network_config_in_progress: bool = False
 
         # Incremented on each successful connect; used to detect stale workers.
         self.session_id: int = 0
@@ -58,10 +66,27 @@ class CameraSession:
         # Cameras found during last UDP scan.
         self.discovered_cameras: list[dict] = []
 
+        # The discovered-camera dict currently selected in the "Discovered"
+        # dropdown for Configure IP (Easy-IP-Setup), plus its index in
+        # discovered_cameras (identity tracked by index, not MAC -- BirdDog/P2
+        # entries have no "mac" key at all). Independent of the connect
+        # session (see network_config_in_progress above) -- not cleared by
+        # reset_connection().
+        self.selected_discovery: Optional[dict] = None
+        self.selected_discovery_index: Optional[int] = None
+
+        # Panasonic update-notification listener (asyncio.Server) for the
+        # current connection, or None. Not cleared by reset_connection() —
+        # closing it is async, so the caller must call
+        # _stop_notification_listener() explicitly first.
+        self.notify_server = None
+        self.notify_port: int = 0
+
     def reset_connection(self):
         """Clear all connection-specific state. Called on disconnect or failure."""
         self.connected = False
         self.camera_id = None
+        self.camera_title = None
         self.connect_in_progress = False
         self.reset_in_progress = False
         self.preset_delete_in_progress = False

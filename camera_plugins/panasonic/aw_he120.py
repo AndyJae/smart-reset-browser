@@ -27,50 +27,22 @@ SUPPORTS_PRESET_DELETE = True
 # ---------------------------------------------------------------------------
 
 RESET_COMMANDS = [
-    # White balance ATW targets
-    ("ATW TARGET R",                     "OSJ", "0D", "80"),
-    ("ATW TARGET B",                     "OSJ", "0E", "80"),
-    ("ATW SPEED",                        "OSI", "25", "0"),
     # Gamma
-    ("GAMMA MODE",                       "OSE", "72", "0"),    # 0=HD
-    ("GAMMA",                            "OSA", "6A", "76"),
+    ("GAMMA MODE",                       "OSE", "72", "0"),    # 0=Off
     ("BLACK GAMMA",                      "OSA", "07", "80"),
     ("BLACK GAMMA RANGE",                "OSJ", "1B", "1"),
     # Matrix
     ("MATRIX TYPE",                      "OSE", "31", "0"),
-    ("ADAPTIVE MATRIX",                  "OSJ", "4F", "0"),
     # DRS
     ("DRS",                              "OSE", "33", "0"),
     # Chroma
     ("CHROMA LEVEL",                     "OSD", "B0", "80"),
-    ("CHROMA PHASE",                     "OSJ", "0B", "80"),
-    # Knee
-    ("KNEE MODE",                        "OSA", "2D", "1"),
-    ("KNEE POINT",                       "OSA", "20", "80"),
-    ("KNEE SLOPE",                       "OSA", "24", "63"),
-    ("KNEE MODE",                        "OSA", "2D", "0"),
-    # White clip
-    ("WHITE CLIP",                       "OSA", "2E", "1"),
-    ("WHITE CLIP LEVEL",                 "OSA", "2A", "13"),
-    ("WHITE CLIP",                       "OSA", "2E", "0"),
-    # Detail — includes both H and V detail levels
+    # Detail
     ("DNR",                              "OSD", "3A", "00"),
     ("MASTER DETAIL",                    "OSA", "30", "80"),
-    ("DETAIL CORING",                    "OSJ", "12", "0F"),
-    ("H DETAIL LEVEL",                   "OSD", "A0", "80"),
     ("V DETAIL LEVEL",                   "OSD", "A1", "80"),
     ("DETAIL FREQUENCY",                 "OSD", "A2", "80"),
-    ("LEVEL DEPEND",                     "OSJ", "13", "80"),
     ("KNEE APERTURE LEVEL",              "OSG", "3F", "02"),
-    ("DETAIL GAIN (+)",                  "OSA", "38", "80"),
-    ("DETAIL GAIN (-)",                  "OSA", "39", "80"),
-    # 6-element linear matrix (applied when MATRIX TYPE=USER)
-    ("MATRIX(R-G)",                      "OSD", "A4", "80"),
-    ("MATRIX(R-B)",                      "OSD", "A5", "80"),
-    ("MATRIX(G-R)",                      "OSD", "A6", "80"),
-    ("MATRIX(G-B)",                      "OSD", "A7", "80"),
-    ("MATRIX(B-R)",                      "OSD", "A8", "80"),
-    ("MATRIX(B-G)",                      "OSD", "A9", "80"),
     # 12-zone colour correction — saturation
     ("COLOR CORRECTION G SATURATION",    "OSD", "8E", "80"),
     ("COLOR CORRECTION G_CY SATURATION", "OSD", "90", "80"),
@@ -98,14 +70,9 @@ RESET_COMMANDS = [
     ("COLOR CORRECTION YE PHASE",        "OSD", "8B", "80"),
     ("COLOR CORRECTION YE_G PHASE",      "OSD", "8D", "80"),
     # Pedestal / picture level
-    ("MASTER PEDESTAL",                  "OSJ", "0F", "800"),
-    ("PEDESTAL OFFSET",                  "OSJ", "11", "0"),
     ("PICTURE LEVEL",                    "OSD", "48", "32"),
-    ("AWB GAIN OFFSET",                  "OSJ", "0C", "0"),
-    # Skin tone detail
-    ("SKIN TONE DETAIL",                 "OSA", "40", "1"),
-    ("SKIN DETAIL EFFECT",               "OSD", "A3", "90"),
-    ("SKIN TONE DETAIL",                 "OSA", "40", "0"),
+    # Skin detail effect (no separate on/off switch on this camera)
+    ("SKIN DETAIL EFFECT",               "OSD", "A3", "80"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -118,25 +85,21 @@ UI_BUTTONS = {
     "awb_black":  {"cmd": "OAS"},
     "aww_white":  {"cmd": "OWS"},
     "drs":        {"on": "OSE:33:1", "off": "OSE:33:0"},
-    "knee":       {"on": "OSA:2D:1", "off": "OSA:2D:0"},
     "osd":        {"on": "DUS:1",    "off": "DUS:0"},
-    "white_clip": {"on": "OSA:2E:1", "off": "OSA:2E:0"},
 }
 
 UI_BUTTON_LABELS = {
     "auto_focus": "Auto Focus",
     "auto_iris":  "Auto Iris",
     "drs":        "DRS",
-    "knee":       "Knee",
     "osd":        "OSD",
-    "white_clip": "White Clip",
     "awb_black":  "ABB (Black)",
     "aww_white":  "AWW (White)",
 }
 
 UI_LAYOUT = [
-    ("knee",       "drs",        "auto_iris",  "gamma"),
-    ("white_clip", "auto_focus", None,         "color_temp"),
+    ("drs", "auto_iris", "auto_focus", "gamma"),
+    (None,  None,        None,         "color_temp"),
 ]
 
 UI_DROPDOWNS = {
@@ -149,10 +112,9 @@ UI_DROPDOWNS = {
         ("White Balance is ATW",          "OAW:0"),
     ],
     "gamma": [
-        ("Gamma is HD",         "OSE:72:0"),
-        ("Gamma is FILMLIKE 1", "OSE:72:2"),
-        ("Gamma is FILMLIKE 2", "OSE:72:3"),
-        ("Gamma is FILMLIKE 3", "OSE:72:4"),
+        ("Gamma is Off",    "OSE:72:0"),
+        ("Gamma is Normal", "OSE:72:1"),
+        ("Gamma is Cinema", "OSE:72:2"),
     ],
 }
 
@@ -167,9 +129,7 @@ UI_FEATURE_QUERIES = {
     "auto_focus": "QAF",
     "auto_iris":  "QRS",
     "drs":        "QSE:33",
-    "knee":       "QSA:2D",
     "osd":        "QUS",
-    "white_clip": "QSA:2E",
 }
 
 UI_DROPDOWN_QUERIES = {
@@ -181,21 +141,17 @@ POST_RESET_FEATURE_STATES = [
     ("auto_iris",  True),
     ("auto_focus", True),
     ("drs",        False),
-    ("knee",       False),
-    ("white_clip", False),
 ]
 
 POST_RESET_DROPDOWN_DEFAULTS = {
     "color_temp": "White Balance is ATW",
-    "gamma":      "Gamma is HD",
+    "gamma":      "Gamma is Off",
 }
 
 POST_RESET_STATUS_QUERIES = [
     ("Auto Iris",  "QRS"),
     ("Auto Focus", "QAF"),
     ("DRS",        "QSE:33"),
-    ("Knee",       "QSA:2D"),
-    ("White Clip", "QSA:2E"),
     ("White Balance Mode", "QAW"),
     ("Gamma Mode", "QSE:72"),
 ]
@@ -203,13 +159,6 @@ POST_RESET_STATUS_QUERIES = [
 # ---------------------------------------------------------------------------
 # Command key sets
 # ---------------------------------------------------------------------------
-
-_ATW_KEYS = {("OSJ", "0D"), ("OSJ", "0E")}
-
-_MATRIX_KEYS = {
-    ("OSD", "A4"), ("OSD", "A5"), ("OSD", "A6"),
-    ("OSD", "A7"), ("OSD", "A8"), ("OSD", "A9"),
-}
 
 _COLOR_CORRECT_KEYS = {
     ("OSD", "80"), ("OSD", "81"), ("OSD", "82"), ("OSD", "83"),
@@ -238,8 +187,6 @@ def _prepare_reset_environment(context) -> dict:
 def _run_reset_sequence(context, _prep: dict) -> None:
     entries = _build_entries(RESET_COMMANDS)
 
-    atw           = _filter_entries(entries, _ATW_KEYS)
-    matrix        = _filter_entries(entries, _MATRIX_KEYS)
     color_correct = _filter_entries(entries, _COLOR_CORRECT_KEYS)
 
     handled: set[int] = set()
@@ -249,27 +196,19 @@ def _run_reset_sequence(context, _prep: dict) -> None:
             for e in g:
                 handled.add(e["index"])
 
-    if atw:
-        _ensure_dropdown_value(context, "WHITE BALANCE MODE", "QAW", "OAW", "0")  # ATW
-        _apply_reset_commands(context, atw)
-        _mark(atw)
-
-    if matrix or color_correct:
+    if color_correct:
         matrix_user_ok = _ensure_dropdown_value(
             context, "MATRIX TYPE", "QSE:31", "OSE:31", "3"
         )
         if matrix_user_ok:
-            if matrix:
-                _apply_reset_commands(context, matrix)
-            if color_correct:
-                _apply_reset_commands(context, color_correct)
+            _apply_reset_commands(context, color_correct)
             _send_set_command(context, "MATRIX TYPE", "OSE:31:0")  # back to NORMAL
         else:
             _skip_reset_commands(
-                context, matrix + color_correct,
+                context, color_correct,
                 "MATRIX TYPE could not be set to USER",
             )
-        _mark(matrix, color_correct)
+        _mark(color_correct)
 
     remaining = [e for e in entries if e["index"] not in handled]
     _apply_reset_commands(context, remaining)
