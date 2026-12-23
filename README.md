@@ -29,6 +29,12 @@ The NDI runtime (`Processing.NDI.Lib.x64.dll`) is included in `lib/ndi/` — no 
 
 ## Installation
 
+### Windows executable
+
+A prebuilt `smart-reset.exe` is included in [`releases/`](releases/) (release notes in [`releases/RELEASE.txt`](releases/RELEASE.txt)) — no Python installation needed, just run it. To rebuild it yourself, run `build.bat` (PyInstaller, uses `smart_reset.spec`).
+
+### From source
+
 ```bash
 git clone https://github.com/AndyJae/smart-reset-browser.git
 cd smart-reset-browser
@@ -56,7 +62,7 @@ The browser opens automatically at `http://localhost:8765`.
 | **Scan Network** | Discovers cameras on the LAN (Panasonic: UDP broadcast, BirdDog: HTTP scan) |
 | **Connect** | Connects to the camera — model is detected automatically |
 | **Reset Camera** | Runs the full reset sequence; UI state re-syncs from the camera afterwards. Also resets the camera's name/title back to its model default, on models that support it |
-| **Delete Presets** | Delete a single preset, a range, or all presets — Panasonic UE-series (memory + name + thumbnail) and HE-series/HR140 (memory only) |
+| **Delete Presets** | Delete a single preset, a range, or all presets — Panasonic AW-UE80 / UE100 / UE145 / UE150A / UE160 (memory + name + thumbnail) and HE-series/HR140/UE70 (memory only) |
 | **Configure IP / Change IP** | Select a discovered Panasonic camera, then change its IP (Netmask/Gateway are editable too — needed when moving a camera to a different subnet, e.g. after a factory reset). A toast confirms once the camera answers at its new address; the fields update automatically so you can keep working without a manual re-scan. Only works within ~20 minutes of the camera's last boot |
 | **Reboot Camera** | Reboots a discovered Panasonic camera — useful to refresh the 20-minute Configure-IP window. Requires the camera's admin username/password (asked in a popup, never stored) |
 | **Camera Name** | Shows the connected camera's current on-screen name/title next to a "Change name" field — rename it directly from the browser |
@@ -112,7 +118,7 @@ AW-HE40 / HE42 / HE50 / HE60 / HE120 / HE130 / HR140
 AK-UB300
 
 ### BirdDog
-- P200 / A200 / A300 — full colour matrix (14 params)
+- P200 / A200 — full colour matrix (14 params)
 - P100 / PF120 — colour matrix (12 params)
 - P110 / P120 — colour matrix (12 params)
 - P4k / P400 / P240 — no colour matrix
@@ -122,6 +128,16 @@ AK-UB300
 - VariCam 35 — via a dedicated TCP transport (port 49152), separate from the HTTP-based Panasonic/BirdDog cameras above
 
 Panasonic reset/control commands are cross-checked against the official interface-specification PDFs in [`docs/specs/`](docs/specs/) — check them before adding or changing a command for any Panasonic model.
+
+---
+
+## Testing without a camera
+
+Don't have a Panasonic PTZ camera on hand? [Panasonic_PTZ_Emulator](https://github.com/AndyJae/Panasonic_PTZ_Emulator)
+simulates the same CGI protocol, including reset sequences, feature toggles,
+and gain/pedestal — point this app at it instead of a real camera's IP and
+Connect, Reset, and the feature buttons above all work the same way. (It
+doesn't cover BirdDog cameras.)
 
 ---
 

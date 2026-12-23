@@ -21,7 +21,13 @@ Developers are encouraged to contribute new ideas and actively help shape the di
 4. Define `RESET_COMMANDS` — ordered list of CGI commands, verified against the camera's official interface-specification PDF in `docs/specs/` (add the PDF there if it's not already present) — don't copy a command from a sibling model's module without confirming it's actually documented for *this* one too
 5. Define `UI_BUTTONS`, `UI_DROPDOWNS`, `UI_LAYOUT` for the controls panel
 6. Add `CAMERA_ID_ALIASES` if the camera responds with multiple model strings
-7. Test against real hardware — no emulator exists
+7. Test against real hardware. For an early sanity check before hardware is
+   available, [Panasonic_PTZ_Emulator](https://github.com/AndyJae/Panasonic_PTZ_Emulator)
+   is a shared Panasonic CGI camera emulator built for this project and
+   [X-Touch_PTZ_Control](https://github.com/AndyJae/X-Touch_PTZ_Control) — it
+   doesn't replace the real-hardware requirement below, it just catches
+   obviously wrong command shapes earlier. If you add a new command, add it to
+   the emulator's model catalog too, so it stays in sync
 
 ### BirdDog
 
